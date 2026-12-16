@@ -27,6 +27,17 @@ define('MONERO_GATEWAY_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('MONERO_GATEWAY_ATOMIC_UNITS_POW', pow(10, MONERO_GATEWAY_ATOMIC_UNITS));
 define('MONERO_GATEWAY_ATOMIC_UNITS_SPRINTF', '%.'.MONERO_GATEWAY_ATOMIC_UNITS.'f');
 
+add_action('before_woocommerce_init', function () {
+    if (class_exists(\Automattic\WooCommerce\Utilities\FeaturesUtil::class)) {
+        \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility('cart_checkout_blocks', __FILE__, true);
+    }
+});
+
+add_action('woocommerce_blocks_payment_method_type_registration', function ($registry) {
+    require_once MONERO_GATEWAY_PLUGIN_DIR.'include/class-monero-blocks.php';
+    $registry->register(new Monero_Blocks_Support());
+});
+
 // Include our Gateway Class and register Payment Gateway with WooCommerce
 add_action('plugins_loaded', 'monero_init', 1);
 function monero_init() {
