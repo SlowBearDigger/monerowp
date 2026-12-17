@@ -715,9 +715,11 @@ class Monero_Gateway extends WC_Payment_Gateway
     }
 
 
-    public static function convert_wc_price($price, $currency)
+    public static function convert_wc_price($price, $currency, $price_html = '')
     {
         $rate = self::get_live_rate($currency);
+        if ($rate <= 0)
+            return $price_html;
         $monero_amount = intval(MONERO_GATEWAY_ATOMIC_UNITS_POW * 1e8 * $price / $rate) / MONERO_GATEWAY_ATOMIC_UNITS_POW;
         $monero_amount_formatted = sprintf('%.'.self::$use_monero_price_decimals.'f', $monero_amount);
 
@@ -749,6 +751,8 @@ HTML;
         $price = array_pop($matches);
         $currency = $payment_details['currency'];
         $rate = $payment_details['rate'];
+        if ($rate <= 0)
+            return $price_html;
         $monero_amount = intval(MONERO_GATEWAY_ATOMIC_UNITS_POW * 1e8 * $price / $rate) / MONERO_GATEWAY_ATOMIC_UNITS_POW;
         $monero_amount_formatted = sprintf('%.'.MONERO_GATEWAY_ATOMIC_UNITS.'f', $monero_amount);
 
@@ -764,6 +768,9 @@ HTML;
 
     public static function get_live_rate($currency)
     {
+        if (in_array(strtoupper($currency), array('MONERO', 'XMR'), true))
+            return 100000000;
+
         if(isset(self::$rates[$currency]))
             return self::$rates[$currency];
 
@@ -771,7 +778,7 @@ HTML;
         $table_name = $wpdb->prefix.'monero_gateway_live_rates';
         $query = $wpdb->prepare("SELECT rate FROM $table_name WHERE currency=%s", array($currency));
 
-        $rate = $wpdb->get_row($query)->rate;
+        $rate = $wpdb->get_var($query);
         self::$rates[$currency] = $rate;
 
         return $rate;

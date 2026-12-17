@@ -137,7 +137,7 @@ function monero_init() {
             } else {
                 $currency = strtoupper($args['currency']);
             }
-            return Monero_Gateway::convert_wc_price($price_float, $currency);
+            return Monero_Gateway::convert_wc_price($price_float, $currency, $price_html);
         }
 
         // These filters will replace the live rate with the exchange rate locked in for the order
