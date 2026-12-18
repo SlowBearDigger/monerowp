@@ -602,16 +602,13 @@ class Monero_Gateway extends WC_Payment_Gateway
 
     public static function get_payment_details_ajax() {
 
-        $user = wp_get_current_user();
-        if($user === 0)
-            self::ajax_output(array('error' => '[ERROR] User not logged in'));
-        
-        if(isset($_GET['order_id'])){
-            $order_id = preg_replace("/[^0-9]+/", "", $_GET['order_id']);
+        if (isset($_GET['order_id'])) {
+            $order_id = absint($_GET['order_id']);
             $order = wc_get_order($order_id);
-            
-            if($order->get_customer_id() != $user->ID)
-                self::ajax_output(array('error' => '[ERROR] Order does not belong to this user'));
+            $key = isset($_GET['key']) ? wc_clean(wp_unslash($_GET['key'])) : '';
+            if (!$order || !is_string($key) || !$key || !hash_equals($order->get_order_key(), $key)) {
+                wp_send_json_error(null, 404);
+            }
 
             if($order->get_payment_method() != self::$_id)
                 self::ajax_output(array('error' => '[ERROR] Order not paid for with Monero'));
@@ -668,8 +665,8 @@ class Monero_Gateway extends WC_Payment_Gateway
             return;
         }
         $show_qr = self::$show_qr;
-        $details_json = json_encode($details);
-        $ajax_url = WC_AJAX::get_endpoint('monero_gateway_payment_details');
+        $details_json = wp_json_encode($details, JSON_HEX_TAG);
+        $ajax_url = add_query_arg('key', $order->get_order_key(), WC_AJAX::get_endpoint('monero_gateway_payment_details'));
         include MONERO_GATEWAY_PLUGIN_DIR . '/templates/monero-gateway/customer/order-page.php';
     }
 
