@@ -695,7 +695,11 @@ class Monero_Scanner {
 				}
 				if ( $again['hash'] !== $touched['hash'] || $again['transactions'] !== $touched['transactions'] ) { return $reset; }
 			}
-			return array( 'matches' => $matches, 'scanned_to' => $last, 'cursor' => $last >= (int) $to_height ? null : $progress, 'reset' => false );
+			// A polling caller can revalidate the last block without decoding its outputs again.
+			if ( $last >= (int) $to_height && empty( $opts['retain_anchor'] ) ) {
+				$progress = null;
+			}
+			return array( 'matches' => $matches, 'scanned_to' => $last, 'cursor' => $progress, 'reset' => false );
 		} finally {
 			$this->deadline = $original_deadline;
 		}
