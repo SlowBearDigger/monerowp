@@ -84,7 +84,7 @@ function monero_updateDetails() {
             var row = ''+
                 '<tr>'+
                 '<td style="word-break: break-all">'+
-                '<a href="'+monero_explorer_url+'/tx/'+tx.txid+'" target="_blank">'+tx.txid+'</a>'+
+                tx.txid+
                 '</td>'+
                 '<td>'+height+'</td>'+
                 '<td>'+tx.amount_formatted+' Monero</td>'+

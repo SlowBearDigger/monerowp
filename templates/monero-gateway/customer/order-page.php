@@ -110,6 +110,5 @@
 <script type="text/javascript">
     var monero_show_qr = <?php echo $show_qr ? 'true' : 'false'; ?>;
     var monero_ajax_url = <?php echo wp_json_encode($ajax_url); ?>;
-    var monero_explorer_url = '<?php echo MONERO_GATEWAY_EXPLORER_URL; ?>';
     var monero_details = <?php echo $details_json; ?>;
 </script>

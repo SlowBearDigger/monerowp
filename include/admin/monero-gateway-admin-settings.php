@@ -38,7 +38,7 @@ return array(
     'confirms' => array(
         'title' => __('Number of confirmations', 'monero_gateway'),
         'desc_tip' => __('Number of confirms a transaction must have to be valid', 'monero_gateway'),
-        'description' => __('Enter the number of confirms that transactions must have. Enter 0 to zero-confim. Each confirm will take approximately four minutes', 'monero_gateway'),
+        'description' => __('How many blocks to wait before completing the order. Zero allows unconfirmed payments and carries a higher risk.', 'monero_gateway'),
         'type' => __('number'),
         'default' => '5'
     ),
@@ -48,22 +48,26 @@ return array(
         'description' => __('Select the method for confirming transactions', 'monero_gateway'),
         'type' => 'select',
         'options' => array(
-            'viewkey'        => __('viewkey', 'monero_gateway'),
+            'viewkey'        => __('View key (local verification)', 'monero_gateway'),
             'monero-wallet-rpc' => __('monero-wallet-rpc', 'monero_gateway')
         ),
         'default' => 'viewkey'
     ),
     'monero_address' => array(
         'title' => __('Monero Address', 'monero_gateway'),
-        'label' => __('Useful for people that have not a daemon online'),
         'type' => 'text',
-        'desc_tip' => __('Monero Wallet Address (MoneroL)', 'monero_gateway')
+        'desc_tip' => __('Enter the primary address of a wallet dedicated to this store.', 'monero_gateway')
     ),
     'viewkey' => array(
-        'title' => __('Secret Viewkey', 'monero_gateway'),
-        'label' => __('Secret Viewkey'),
+        'title' => __('Private view key', 'monero_gateway'),
+        'type' => 'password',
+        'description' => __('Use the private view key for this address. Never enter your spend key or seed.', 'monero_gateway')
+    ),
+    'node_url' => array(
+        'title' => __('Monero node URL', 'monero_gateway'),
         'type' => 'text',
-        'desc_tip' => __('Your secret Viewkey', 'monero_gateway')
+        'default' => 'http://127.0.0.1:18081',
+        'description' => __('Use your own monerod node. For a remote node, enter its HTTPS address. Your view key stays on this site.', 'monero_gateway')
     ),
     'daemon_host' => array(
         'title' => __('Monero wallet RPC Host/IP', 'monero_gateway'),

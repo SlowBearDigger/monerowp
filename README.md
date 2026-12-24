@@ -2,14 +2,14 @@
 
 ## Features
 
-* Payment validation done through either `monero-wallet-rpc` or the [xmrchain.net blockchain explorer](https://xmrchain.net/).
+* Verify payments with a local view key and your Monero node, or use `monero-wallet-rpc`.
 * Validates payments with `cron`, so does not require users to stay on the order confirmation page for their order to validate.
 * Order status updates are done through AJAX instead of Javascript page reloads.
-* Customers can pay with multiple transactions and are notified as soon as transactions hit the mempool.
+* Customers can pay in installments and see the remaining balance.
 * Configurable block confirmations, from `0` for zero confirm to `60` for high ticket purchases.
 * Live price updates every minute; total amount due is locked in after the order is placed for a configurable amount of time (default 60 minutes) so the price does not change after order has been made.
 * Hooks into emails, order confirmation page, customer order history page, and admin order details page.
-* View all payments received to your wallet with links to the blockchain explorer and associated orders.
+* View payment transaction IDs and associated orders.
 * Optionally display all prices on your store in terms of Monero.
 * Shortcodes! Display exchange rates in numerous currencies.
 
@@ -33,14 +33,13 @@ In the "Add Plugins" section of the WordPress admin UI, search for "monero" and 
 
 ## Option 1: Use your wallet address and viewkey
 
-This is the easiest way to start accepting Monero on your website. You'll need:
+Select `View key (local verification)`. Enter your primary wallet address, private view key and the RPC URL of your own synced Monero node. Never enter a spend key or seed. Use a dedicated wallet for this store so order numbers cannot reuse another store's addresses.
 
-* Your Monero wallet address starting with `4`
-* Your wallet's secret viewkey
+For a node on the same host, use `http://127.0.0.1:18081` on mainnet or `http://127.0.0.1:38081` on stagenet. Remote nodes require HTTPS. Use 64-bit PHP with GMP, BCMath and Mbstring. Keep WP-Cron running.
 
-Then simply select the `viewkey` option in the settings page and paste your address and viewkey. You're all set!
+The plugin checks incoming payments locally. An explorer outage used to interrupt payment detection, and the explorer needed the private view key. The key now stays on the store. The node supplies blocks and transactions. An unavailable node pauses verification until the next cron run. Pricing directly in Monero requires no exchange feed. Fiat prices still use CoinGecko.
 
-Note on privacy: when you validate transactions with your private viewkey, your viewkey is sent to (but not stored on) xmrchain.net over HTTPS. This could potentially allow an attacker to see your incoming, but not outgoing, transactions if they were to get his hands on your viewkey. Even if this were to happen, your funds would still be safe and it would be impossible for somebody to steal your money. For maximum privacy use your own `monero-wallet-rpc` instance.
+Each new order uses a subaddress in account 0 with the order number as its index. Make sure your wallet scans that far. Before switching, reconcile outstanding invoices that use old 16-character payment IDs in your wallet. They cannot be matched by the new subaddress scanner.
 
 ## Option 2: Using `monero-wallet-rpc`
 

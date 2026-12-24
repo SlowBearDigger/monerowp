@@ -2,4 +2,4 @@
     <?php echo $method_title ?>
 </h2>
 
-<p style="margin: 0 0 16px;">Payment method not available, please contact the store owner for manual payment</p>
+<p style="margin: 0 0 16px;"><?php echo esc_html($error); ?></p>

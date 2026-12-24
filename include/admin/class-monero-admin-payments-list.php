@@ -146,8 +146,7 @@ HTML;
             echo $item->payment_id;
             break;
         case 'col_txid':
-            $url = MONERO_GATEWAY_EXPLORER_URL.'tx/'.$item->txid;
-            echo '<a href="'.$url.'" target="_blank">'.$item->txid.'</a>';
+            echo esc_html($item->txid);
             break;
         case 'col_height':
             echo $item->height;

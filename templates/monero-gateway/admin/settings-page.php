@@ -23,6 +23,7 @@
 <script>
 function moneroUpdateFields() {
     var confirmType = jQuery("#woocommerce_monero_gateway_confirm_type").val();
+    jQuery("#woocommerce_monero_gateway_node_url").closest("tr").toggle(confirmType === "viewkey");
     if(confirmType == "monero-wallet-rpc") {
         jQuery("#woocommerce_monero_gateway_monero_address").closest("tr").hide();
         jQuery("#woocommerce_monero_gateway_viewkey").closest("tr").hide();

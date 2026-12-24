@@ -1,6 +1,6 @@
 <?php
 /*
- * Main Gateway of Monero using either a local daemon or the explorer
+ * Main Gateway of Monero using either wallet RPC or local view-key scanning
  * Authors: SerHack, cryptochangements, mosu-forge
  */
 
@@ -32,7 +32,7 @@ class Monero_Gateway extends WC_Payment_Gateway
 
     private static $cryptonote;
     private static $monero_wallet_rpc;
-    private static $monero_explorer_tools;
+    private static $view_scanner;
     private static $log;
 
     private static $currencies = array('AED', 'AFN', 'ALL', 'AMD', 'ANG', 'AOA', 'ARS', 'AUD', 'AWG', 'AZN', 'BAM', 'BBD', 'BDT', 'BGN', 'BHD', 'BIF', 'BMD', 'BND', 'BOB', 'BRL', 'BSD', 'BTC', 'BTN', 'BWP', 'BYN', 'BYR', 'BZD', 'CAD', 'CDF', 'CHF', 'CLF', 'CLP', 'CNY', 'COP', 'CRC', 'CUC', 'CUP', 'CVE', 'CZK', 'DJF', 'DKK', 'DOP', 'DZD', 'EGP', 'ERN', 'ETB', 'EUR', 'FJD', 'FKP', 'GBP', 'GEL', 'GGP', 'GHS', 'GIP', 'GMD', 'GNF', 'GTQ', 'GYD', 'HKD', 'HNL', 'HRK', 'HTG', 'HUF', 'IDR', 'ILS', 'IMP', 'INR', 'IQD', 'IRR', 'ISK', 'JEP', 'JMD', 'JOD', 'JPY', 'KES', 'KGS', 'KHR', 'KMF', 'KPW', 'KRW', 'KWD', 'KYD', 'KZT', 'LAK', 'LBP', 'LKR', 'LRD', 'LSL', 'LTL', 'LVL', 'LYD', 'MAD', 'MDL', 'MGA', 'MKD', 'MMK', 'MNT', 'MOP', 'MRO', 'MUR', 'MVR', 'MWK', 'MXN', 'MYR', 'MZN', 'NAD', 'NGN', 'NIO', 'NOK', 'NPR', 'NZD', 'OMR', 'PAB', 'PEN', 'PGK', 'PHP', 'PKR', 'PLN', 'PYG', 'QAR', 'RON', 'RSD', 'RUB', 'RWF', 'SAR', 'SBD', 'SCR', 'SDG', 'SEK', 'SGD', 'SHP', 'SLL', 'SOS', 'SRD', 'STD', 'SVC', 'SYP', 'SZL', 'THB', 'TJS', 'TMT', 'TND', 'TOP', 'TRY', 'TTD', 'TWD', 'TZS', 'UAH', 'UGX', 'USD', 'UYU', 'UZS', 'VEF', 'VND', 'VUV', 'WST', 'XAF', 'XAG', 'XAU', 'XCD', 'XDR', 'XOF', 'XPF', 'YER', 'ZAR', 'ZMK', 'ZMW', 'ZWL');
@@ -84,9 +84,6 @@ class Monero_Gateway extends WC_Payment_Gateway
         self::$use_monero_price = $this->settings['use_monero_price'] == 'yes';
         self::$use_monero_price_decimals = $this->settings['use_monero_price_decimals'];
 
-        $explorer_url = self::$testnet ? MONERO_GATEWAY_TESTNET_EXPLORER_URL : MONERO_GATEWAY_MAINNET_EXPLORER_URL;
-        defined('MONERO_GATEWAY_EXPLORER_URL') || define('MONERO_GATEWAY_EXPLORER_URL', $explorer_url);
-
         // Add the currency of the shop to $currencies array. Needed for do_update_event() function
         $currency_shop = get_woocommerce_currency();
 		array_push(self::$currencies, $currency_shop);
@@ -100,8 +97,8 @@ class Monero_Gateway extends WC_Payment_Gateway
             require_once('class-monero-wallet-rpc.php');
             self::$monero_wallet_rpc = new Monero_Wallet_Rpc(self::$host, self::$port);
         } else {
-            require_once('class-monero-explorer-tools.php');
-            self::$monero_explorer_tools = new Monero_Explorer_Tools(self::$testnet);
+            require_once __DIR__.'/class-monero-view-key.php';
+            self::$view_scanner = new Monero_View_Key($this->get_option('node_url'), self::$address, self::$viewkey);
         }
 
         self::$log = new WC_Logger();
@@ -112,28 +109,23 @@ class Monero_Gateway extends WC_Payment_Gateway
         $this->form_fields = include 'admin/monero-gateway-admin-settings.php';
     }
 
-    public function validate_monero_address_field($key,$address)
+    public function process_admin_options()
     {
-        if($this->settings['confirm_type'] == 'viewkey') {
-            if (strlen($address) == 95 && substr($address, 0, 1) == '4')
-                if(self::$cryptonote->verify_checksum($address))
-                    return $address;
-            self::$_errors[] = 'Monero address is invalid';
-        }
-        return $address;
-    }
-
-    public function validate_viewkey_field($key,$viewkey)
-    {
-        if($this->settings['confirm_type'] == 'viewkey') {
-            if(preg_match('/^[a-z0-9]{64}$/i', $viewkey)) {
-                return $viewkey;
-            } else {
-                self::$_errors[] = 'Viewkey is invalid';
-                return '';
+        $data = $this->get_post_data();
+        if (isset($data[$this->get_field_key('enabled')])
+            && ($data[$this->get_field_key('confirm_type')] ?? '') === 'viewkey') {
+            require_once __DIR__.'/class-monero-view-key.php';
+            $scanner = new Monero_View_Key(
+                $data[$this->get_field_key('node_url')] ?? '',
+                $data[$this->get_field_key('monero_address')] ?? '',
+                $data[$this->get_field_key('viewkey')] ?? ''
+            );
+            if (!$scanner->height()) {
+                self::$_errors[] = __('Settings unchanged. Check your primary address, private view key and node connection.', 'monero_gateway');
+                return false;
             }
         }
-        return $viewkey;
+        return parent::process_admin_options();
     }
 
     public function validate_confirms_field($key,$confirms)
@@ -153,8 +145,17 @@ class Monero_Gateway extends WC_Payment_Gateway
     public function admin_options()
     {
         $confirm_type = self::$confirm_type;
-        if($confirm_type === 'monero-wallet-rpc')
+        if ($confirm_type === 'monero-wallet-rpc') {
             $balance = self::admin_balance_info();
+        } else {
+            global $wpdb;
+            if ($wpdb->get_var("SELECT 1 FROM {$wpdb->prefix}monero_gateway_quotes WHERE pending=1 AND LENGTH(payment_id)=16 LIMIT 1")) {
+                self::$_errors[] = __('Check older invoices with short payment IDs in your wallet. Local scanning only covers new subaddress invoices.', 'monero_gateway');
+            }
+            if ($this->enabled === 'yes' && !self::$view_scanner->height()) {
+                self::$_errors[] = __('Check your primary address, private view key and node URL. The node must be on the same network as your wallet.', 'monero_gateway');
+            }
+        }
 
         $settings_html = $this->generate_settings_html(array(), false);
         $errors = array_merge(self::$_errors, $this->admin_php_module_check(), $this->admin_ssl_check());
@@ -203,6 +204,8 @@ class Monero_Gateway extends WC_Payment_Gateway
         $errors = array();
         if(!extension_loaded('bcmath'))
             $errors[] = 'PHP extension bcmath must be installed';
+        if (self::$confirm_type === 'viewkey' && (!Monero_Util::crypto_ready() || PHP_INT_SIZE !== 8))
+            $errors[] = __('Local verification requires 64-bit PHP with GMP, BCMath and Mbstring.', 'monero_gateway');
         return $errors;
     }
 
@@ -214,12 +217,19 @@ class Monero_Gateway extends WC_Payment_Gateway
         $order = wc_get_order($order_id);
 
         if(self::$confirm_type != 'monero-wallet-rpc') {
-          // Generate a unique payment id
-          do {
-              $payment_id = bin2hex(openssl_random_pseudo_bytes(8));
-              $query = $wpdb->prepare("SELECT COUNT(*) FROM $table_name WHERE payment_id=%s", array($payment_id));
-              $payment_id_used = $wpdb->get_var($query);
-          } while ($payment_id_used);
+            $existing = $wpdb->get_row($wpdb->prepare("SELECT * FROM $table_name WHERE order_id=%d", $order_id));
+            if ($existing) {
+                if ($existing->pending && $order->has_status('on-hold') && $order->get_meta('_monero_start')) {
+                    return array('result'=>'success', 'redirect'=>$this->get_return_url($order));
+                }
+                wc_add_notice(__('This order already has an invoice. Please check its payment status.', 'monero_gateway'), 'error');
+                return array('result'=>'failure');
+            }
+            $height = self::$view_scanner->height();
+            if (!$height || !($payment_id = self::$view_scanner->destination($order))) {
+                wc_add_notice(__('Monero payments are temporarily unavailable. Please try again later.', 'monero_gateway'), 'error');
+                return array('result'=>'failure');
+            }
         }
         else {
           // Generate subaddress
@@ -236,24 +246,46 @@ class Monero_Gateway extends WC_Payment_Gateway
         $rate = self::get_live_rate($currency);
         $fiat_amount = $order->get_total('');
         
-        if($rate != 0)
-            $monero_amount = 1e8 * $fiat_amount / $rate;
-        else{
-            // Critical, the price has not been retrivied.
-            $monero_amount = -1;
-            $error_message = "The price for Monero could not be retrieved. Please contact the merchant.";
-            self::$log->add('Monero_Payments', "[ERROR] Impossible to retrieve price for order: ".$order_id);
-            wc_add_notice( __('Payment error:', 'woothemes') . $error_message, 'error' );
-            return;
+        if (!$rate || $rate < 0) {
+            wc_add_notice(__('The Monero price is unavailable. Please try again later.', 'monero_gateway'), 'error');
+            return array('result'=>'failure');
         }
-        
-        if(self::$discount)
-            $monero_amount = $monero_amount - $monero_amount * self::$discount / 100;
+        if (self::$confirm_type === 'viewkey') {
+            $discount = self::$discount ?: '0';
+            if (!preg_match('/^[0-9]{1,2}(?:[.][0-9]+)?$/D', $discount)) {
+                wc_add_notice(__('Invalid Monero discount. Please contact the store.', 'monero_gateway'), 'error');
+                return array('result'=>'failure');
+            }
+            // Convert the 8-decimal rate to 12-decimal atoms, including the percentage divisor.
+            $total = bcmul($fiat_amount, '1000000000000000000', 0);
+            $amount = bcdiv(bcmul($total, bcsub('100', $discount, 12), 12), $rate, 0);
+            if (bccomp($amount, '0', 0) <= 0 || bccomp($amount, (string) PHP_INT_MAX, 0) > 0) {
+                wc_add_notice(__('This order amount cannot be paid in Monero.', 'monero_gateway'), 'error');
+                return array('result'=>'failure');
+            }
+            if (!$order->get_meta('_monero_start')) {
+                $order->update_meta_data('_monero_start', $height - 1);
+            }
+            $order->save_meta_data();
+            $order->read_meta_data(true);
+            if (!(int) $order->get_meta('_monero_start')) {
+                return array('result'=>'failure');
+            }
+            $monero_amount = (int) $amount;
+        } else {
+            $monero_amount = 1e8 * $fiat_amount / $rate;
+            if(self::$discount)
+                $monero_amount = $monero_amount - $monero_amount * self::$discount / 100;
 
-        $monero_amount = intval($monero_amount * MONERO_GATEWAY_ATOMIC_UNITS_POW);
+            $monero_amount = intval($monero_amount * MONERO_GATEWAY_ATOMIC_UNITS_POW);
+        }
 
         $query = $wpdb->prepare("INSERT INTO $table_name (order_id, payment_id, currency, rate, amount) VALUES (%d, %s, %s, %d, %d)", array($order_id, $payment_id, $currency, $rate, $monero_amount));
-        $wpdb->query($query);
+        $saved = $wpdb->query($query);
+        if (!$saved && self::$confirm_type === 'viewkey') {
+            wc_add_notice(__('Unable to save your Monero invoice. Please try again.', 'monero_gateway'), 'error');
+            return array('result'=>'failure');
+        }
 
         $order->update_status('on-hold', __('Awaiting offline payment', 'monero_gateway'));
         wc_reduce_stock_levels(  $order_id ); 
@@ -265,14 +297,9 @@ class Monero_Gateway extends WC_Payment_Gateway
         );
     }
 
-    /*
-     * function for verifying payments
-     * This cron runs every 30 seconds
-     */
-    public static function do_update_event()
+    private static function refresh_rates()
     {
         global $wpdb;
-
         // Get Live Price
         $currencies = implode(',', self::$currencies);
         $api_link = 'https://api.coingecko.com/api/v3/simple/price?ids=monero&vs_currencies='.$currencies;
@@ -285,14 +312,14 @@ class Monero_Gateway extends WC_Payment_Gateway
         curl_close($curl);
         $price = json_decode($resp, true);
 
-        if(isset($price)) {
+        if(isset($price['monero']) && is_array($price['monero'])) {
             $table_name = $wpdb->prefix.'monero_gateway_live_rates';
             foreach($price['monero'] as $currency=>$rate) {
                 // shift decimal eight places for precise int storage
                 $rate = intval($rate * 1e8);
                 $query = $wpdb->prepare("INSERT INTO $table_name (currency, rate, updated) VALUES (%s, %d, NOW()) ON DUPLICATE KEY UPDATE rate=%d, updated=NOW()", array($currency, $rate, $rate));
                 $result = $wpdb->query($query);
-              	if(!$result){
+                if($result === false){
                     self::$log->add('Monero_Payments', "[ERROR] Impossible to write DB. Please check your DB connection or enable Debugging.");
                 }
             }
@@ -300,20 +327,34 @@ class Monero_Gateway extends WC_Payment_Gateway
         else{
              self::$log->add('Monero_Payments', "[ERROR] Unable to fetch prices from coingecko.com.");
         }
+    }
 
+    /*
+     * function for verifying payments
+     * This cron runs every 30 seconds
+     */
+    public static function do_update_event()
+    {
+        global $wpdb;
 
+        if (self::$confirm_type === 'monero-wallet-rpc' || !in_array(get_woocommerce_currency(), array('Monero', 'XMR'), true)) {
+            self::refresh_rates();
+        }
         // Get current network/wallet height
         if(self::$confirm_type == 'monero-wallet-rpc')
             $height = self::$monero_wallet_rpc->getheight();
         else
-            $height = self::$monero_explorer_tools->getheight();
+            $height = self::$view_scanner->height();
+        if (self::$confirm_type === 'viewkey' && !$height) {
+            return;
+        }
         set_transient('monero_gateway_network_height', $height);
 
         // Get pending payments
         $table_name_1 = $wpdb->prefix.'monero_gateway_quotes';
         $table_name_2 = $wpdb->prefix.'monero_gateway_quotes_txids';
 
-        $query = $wpdb->prepare("SELECT *, $table_name_1.payment_id AS payment_id, $table_name_1.amount AS amount_total, $table_name_2.amount AS amount_paid, NOW() as now FROM $table_name_1 LEFT JOIN $table_name_2 ON $table_name_1.payment_id = $table_name_2.payment_id WHERE pending=1", array());
+        $query = "SELECT *, $table_name_1.payment_id AS payment_id, $table_name_1.amount AS amount_total, $table_name_2.amount AS amount_paid, NOW() as now FROM $table_name_1 LEFT JOIN $table_name_2 ON $table_name_1.payment_id = $table_name_2.payment_id WHERE pending=1";
         $rows = $wpdb->get_results($query);
 
         $pending_payments = array();
@@ -339,10 +380,14 @@ class Monero_Gateway extends WC_Payment_Gateway
             $payment_id = self::sanatize_id($quote->payment_id);
             $amount_monero = $quote->amount_total;
 
-            if(self::$confirm_type == 'monero-wallet-rpc')
-                $new_txs = self::check_payment_rpc($payment_id);
-            else
-                $new_txs = self::check_payment_explorer($payment_id);
+            if (self::$confirm_type === 'viewkey') {
+                if ($order && strlen($payment_id) === 95) {
+                    self::$view_scanner->scan($order, $quote, $height, (int) self::$confirms, (int) self::$valid_time);
+                    unset(self::$payment_details[$order_id]);
+                }
+                continue;
+            }
+            $new_txs = self::check_payment_rpc($payment_id);
 
             foreach($new_txs as $new_tx) {
                 $is_new_tx = true;
@@ -455,22 +500,6 @@ class Monero_Gateway extends WC_Payment_Gateway
         return $txs;
     }
 
-    public static function check_payment_explorer($payment_id)
-    {
-        $txs = array();
-        $outputs = self::$monero_explorer_tools->get_outputs(self::$address, self::$viewkey);
-        foreach($outputs as $payment) {
-            if($payment['payment_id'] == $payment_id) {
-                $txs[] = array(
-                    'amount' => $payment['amount'],
-                    'txid' => $payment['tx_hash'],
-                    'height' => $payment['block_no']
-                );
-            }
-        }
-        return $txs;
-    }
-
     protected static function get_payment_details($order_id)
     {
         if(!is_integer($order_id))
@@ -528,7 +557,10 @@ class Monero_Gateway extends WC_Payment_Gateway
             $address = self::$address;
             $payment_id = self::sanatize_id($details[0]->payment_id);
 
-            if(self::$confirm_type == 'monero-wallet-rpc') {
+            if ($details[0]->pending && strlen($payment_id) === 16 && self::$confirm_type === 'viewkey') {
+                return __('Please contact the store to check this older invoice before sending payment.', 'monero_gateway');
+            }
+            if(strlen($payment_id) === 95) {
                 $integrated_addr = $payment_id;
             } else {
                 if ($address) {
@@ -538,7 +570,7 @@ class Monero_Gateway extends WC_Payment_Gateway
                     $integrated_addr = self::$cryptonote->integrated_addr_from_keys($pub_spendkey, $pub_viewkey, $payment_id);
                 } else {
                     self::$log->add('Monero_Gateway', '[ERROR] Merchant has not set Monero address');
-                    return '[ERROR] Merchant has not set Monero address';
+                    return __('Payment details are unavailable. Please contact the store before sending payment.', 'monero_gateway');
                 }
             }
 
@@ -566,7 +598,7 @@ class Monero_Gateway extends WC_Payment_Gateway
             }
 
             $amount_formatted = self::format_monero($amount_due);
-            $qrcode_uri = 'monero:'.$integrated_addr.'?tx_amount='.$amount_formatted.'&tx_payment_id='.$payment_id;
+            $qrcode_uri = 'monero:'.$integrated_addr.'?tx_amount='.$amount_formatted;
             $my_order_url = wc_get_endpoint_url('view-order', $order_id, wc_get_page_permalink('myaccount'));
 
             $payment_details = array(
@@ -595,7 +627,7 @@ class Monero_Gateway extends WC_Payment_Gateway
             self::$payment_details[$order_id] = $payment_details;
             return $payment_details;
         } else {
-            return '[ERROR] Quote not found';
+            return __('Payment details are unavailable. Please contact the store before sending payment.', 'monero_gateway');
         }
 
     }
@@ -685,8 +717,13 @@ class Monero_Gateway extends WC_Payment_Gateway
         $method_title = self::$_title;
         $details = self::get_payment_details($order_id);
         if(!is_array($details)) {
+            $error = $details;
             include MONERO_GATEWAY_PLUGIN_DIR . '/templates/monero-gateway/customer/order-email-error-block.php';
             return;
+        }
+        // WooCommerce sends the email inside payment_complete(), before the quote update.
+        if ($order->is_paid() && $order->get_meta('_monero_start')) {
+            $details['status'] = 'confirmed';
         }
         include MONERO_GATEWAY_PLUGIN_DIR . '/templates/monero-gateway/customer/order-email-block.php';
     }
@@ -805,6 +842,8 @@ HTML;
     }
 
     public static function format_monero($atomic_units) {
+        if (self::$confirm_type === 'viewkey')
+            return bcdiv((string) $atomic_units, '1000000000000', 12);
         return sprintf(MONERO_GATEWAY_ATOMIC_UNITS_SPRINTF, $atomic_units / MONERO_GATEWAY_ATOMIC_UNITS_POW);
     }
 
