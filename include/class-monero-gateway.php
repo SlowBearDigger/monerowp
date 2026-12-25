@@ -307,6 +307,7 @@ class Monero_Gateway extends WC_Payment_Gateway
         curl_setopt_array($curl, array(
             CURLOPT_RETURNTRANSFER => 1,
             CURLOPT_URL => $api_link,
+            CURLOPT_USERAGENT => 'MoneroWP WooCommerce Gateway (+https://github.com/monero-integrations/monerowp)',
         ));
         $resp = curl_exec($curl);
         curl_close($curl);
