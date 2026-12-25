@@ -170,7 +170,7 @@ HTML;
             $buyer = ucwords($user->display_name);
         }
 
-        return '<a href="' . esc_url( admin_url( 'post.php?post=' . absint( $order->get_id() ) ) . '&action=edit' ) . '" class="order-view"><strong>#' . esc_attr( $order->get_order_number() ) . ' ' . esc_html( $buyer ) . '</strong></a>';
+        return '<a href="' . esc_url($order->get_edit_order_url()) . '" class="order-view"><strong>#' . esc_attr( $order->get_order_number() ) . ' ' . esc_html( $buyer ) . '</strong></a>';
 
     }
 

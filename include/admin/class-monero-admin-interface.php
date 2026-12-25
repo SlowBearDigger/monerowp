@@ -29,7 +29,7 @@ class Monero_Admin_Interface {
             'monero_admin_order_details',
             __('Monero Gateway','monero_gateway'),
             array($this, 'meta_box_order_details'),
-            'shop_order',
+            function_exists('wc_get_page_screen_id') ? wc_get_page_screen_id('shop_order') : 'shop_order',
             'normal',
             'high'
         );

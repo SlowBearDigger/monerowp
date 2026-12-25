@@ -664,8 +664,8 @@ class Monero_Gateway extends WC_Payment_Gateway
 
     public static function admin_order_page($post)
     {
-        $order = wc_get_order($post->ID);
-        if($order->get_payment_method() != self::$_id)
+        $order = $post instanceof WC_Order ? $post : wc_get_order($post->ID);
+        if (!$order || $order->get_payment_method() !== self::$_id)
             return;
 
         $method_title = self::$_title;
