@@ -811,7 +811,11 @@ HTML;
 
         global $wpdb;
         $table_name = $wpdb->prefix.'monero_gateway_live_rates';
-        $query = $wpdb->prepare("SELECT rate FROM $table_name WHERE currency=%s", array($currency));
+        // Existing invoices keep their quoted rate during a feed outage.
+        $query = $wpdb->prepare(
+            "SELECT rate FROM $table_name WHERE currency = %s AND updated > NOW() - INTERVAL 30 MINUTE",
+            $currency
+        );
 
         $rate = $wpdb->get_var($query);
         self::$rates[$currency] = $rate;

@@ -44,7 +44,7 @@ Select `View key (local verification)`. Enter your primary wallet address, priva
 
 For a node on the same host, use `http://127.0.0.1:18081` on mainnet or `http://127.0.0.1:38081` on stagenet. Remote nodes require HTTPS. Use 64-bit PHP with GMP, BCMath and Mbstring. Keep WP-Cron running.
 
-The plugin checks incoming payments locally. An explorer outage used to interrupt payment detection, and the explorer needed the private view key. The key now stays on the store. The node supplies blocks and transactions. An unavailable node pauses verification until the next cron run. Pricing directly in Monero requires no exchange feed. Fiat prices still use CoinGecko.
+The plugin checks incoming payments locally. An explorer outage used to interrupt payment detection, and the explorer needed the private view key. The key now stays on the store. The node supplies blocks and transactions. An unavailable node pauses verification until the next cron run. Pricing directly in Monero requires no exchange feed. New fiat orders need a CoinGecko rate less than 30 minutes old. Existing invoices keep their quoted price.
 
 Each new order uses a subaddress in account 0 with the order number as its index. Make sure your wallet scans that far. Before switching, reconcile outstanding invoices that use old 16-character payment IDs in your wallet. They cannot be matched by the new subaddress scanner.
 
