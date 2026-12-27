@@ -215,20 +215,26 @@ class Monero_Gateway extends WC_Payment_Gateway
         $table_name = $wpdb->prefix.'monero_gateway_quotes';
 
         $order = wc_get_order($order_id);
-
+        $existing = null;
         if(self::$confirm_type != 'monero-wallet-rpc') {
-            $existing = $wpdb->get_row($wpdb->prepare("SELECT * FROM $table_name WHERE order_id=%d", $order_id));
-            if ($existing) {
-                if ($existing->pending && $order->has_status('on-hold') && $order->get_meta('_monero_start')) {
-                    return array('result'=>'success', 'redirect'=>$this->get_return_url($order));
-                }
-                wc_add_notice(__('This order already has an invoice. Please check its payment status.', 'monero_gateway'), 'error');
+            if (!$order || $order->get_payment_method() !== self::$_id) {
                 return array('result'=>'failure');
             }
-            $height = self::$view_scanner->height();
-            if (!$height || !($payment_id = self::$view_scanner->destination($order))) {
-                wc_add_notice(__('Monero payments are temporarily unavailable. Please try again later.', 'monero_gateway'), 'error');
-                return array('result'=>'failure');
+            $existing = $wpdb->get_row($wpdb->prepare("SELECT * FROM $table_name WHERE order_id=%d", $order_id));
+            if ($existing) {
+                if (!$existing->pending || (int) $order->get_meta('_monero_start') < 1) {
+                    wc_add_notice(__('This order already has an invoice. Please check its payment status.', 'monero_gateway'), 'error');
+                    return array('result'=>'failure');
+                }
+                if ($order->has_status('on-hold')) {
+                    return array('result'=>'success', 'redirect'=>$this->get_return_url($order));
+                }
+            } else {
+                $height = self::$view_scanner->height();
+                if (!$height || !($payment_id = self::$view_scanner->destination($order))) {
+                    wc_add_notice(__('Monero payments are temporarily unavailable. Please try again later.', 'monero_gateway'), 'error');
+                    return array('result'=>'failure');
+                }
             }
         }
         else {
@@ -243,7 +249,7 @@ class Monero_Gateway extends WC_Payment_Gateway
         }
 
         $currency = $order->get_currency();
-        $rate = self::get_live_rate($currency);
+        $rate = $existing->rate ?? self::get_live_rate($currency);
         $fiat_amount = $order->get_total('');
         
         if (!$rate || $rate < 0) {
@@ -263,11 +269,16 @@ class Monero_Gateway extends WC_Payment_Gateway
                 wc_add_notice(__('This order amount cannot be paid in Monero.', 'monero_gateway'), 'error');
                 return array('result'=>'failure');
             }
+            if ($existing && ($existing->currency !== $currency || (string) $existing->amount !== $amount
+                || $existing->payment_id !== self::$view_scanner->destination($order))) {
+                wc_add_notice(__('This invoice no longer matches your order. Please contact the store.', 'monero_gateway'), 'error');
+                return array('result'=>'failure');
+            }
             if (!$order->get_meta('_monero_start')) {
                 $order->update_meta_data('_monero_start', $height - 1);
+                $order->save_meta_data();
+                $order->read_meta_data(true);
             }
-            $order->save_meta_data();
-            $order->read_meta_data(true);
             if (!(int) $order->get_meta('_monero_start')) {
                 return array('result'=>'failure');
             }
@@ -280,15 +291,66 @@ class Monero_Gateway extends WC_Payment_Gateway
             $monero_amount = intval($monero_amount * MONERO_GATEWAY_ATOMIC_UNITS_POW);
         }
 
-        $query = $wpdb->prepare("INSERT INTO $table_name (order_id, payment_id, currency, rate, amount) VALUES (%d, %s, %s, %d, %d)", array($order_id, $payment_id, $currency, $rate, $monero_amount));
-        $saved = $wpdb->query($query);
-        if (!$saved && self::$confirm_type === 'viewkey') {
-            wc_add_notice(__('Unable to save your Monero invoice. Please try again.', 'monero_gateway'), 'error');
-            return array('result'=>'failure');
+        if (!$existing) {
+            $query = $wpdb->prepare("INSERT INTO $table_name (order_id, payment_id, currency, rate, amount) VALUES (%d, %s, %s, %d, %d)", array($order_id, $payment_id, $currency, $rate, $monero_amount));
+            $saved = $wpdb->query($query);
+            if (!$saved && self::$confirm_type === 'viewkey') {
+                wc_add_notice(__('Unable to save your Monero invoice. Please try again.', 'monero_gateway'), 'error');
+                return array('result'=>'failure');
+            }
         }
 
-        $order->update_status('on-hold', __('Awaiting offline payment', 'monero_gateway'));
-        wc_reduce_stock_levels(  $order_id ); 
+        if (self::$confirm_type === 'viewkey') {
+            // Share the scanner lock so only one request can put this invoice on hold.
+            $lock = 'monero_'.md5($wpdb->prefix.$order_id);
+            if (!$wpdb->get_var($wpdb->prepare("SELECT GET_LOCK(%s, 0)", $lock))) {
+                wc_add_notice(__('Your order is being updated. Please try again.', 'monero_gateway'), 'error');
+                return array('result'=>'failure');
+            }
+            // WooCommerce can fire on-hold hooks even when the order save failed.
+            $only_if_saved = static function ($enabled, $target) use ($order_id) {
+                $id = $target instanceof WC_Order ? $target->get_id() : $target;
+                if (!$enabled || !is_numeric($id) || (int) $id !== (int) $order_id) {
+                    return $enabled;
+                }
+                $saved = wc_get_order($id);
+                return $saved && $saved->has_status('on-hold');
+            };
+            $filters = array(
+                'woocommerce_payment_complete_reduce_order_stock',
+                'woocommerce_email_enabled_new_order',
+                'woocommerce_email_enabled_customer_on_hold_order',
+            );
+            try {
+                $order = wc_get_order($order_id);
+                if (!$order || $order->get_payment_method() !== self::$_id
+                    || $order->get_currency() !== $currency || $order->get_total('') !== $fiat_amount) {
+                    return array('result'=>'failure');
+                }
+                if ($order->has_status('on-hold')) {
+                    return array('result'=>'success', 'redirect'=>$this->get_return_url($order));
+                }
+                if (!$order->has_status(array('pending', 'failed'))) {
+                    return array('result'=>'failure');
+                }
+                foreach ($filters as $filter) {
+                    add_filter($filter, $only_if_saved, 10, 2);
+                }
+                if (!$order->update_status('on-hold', __('Awaiting offline payment', 'monero_gateway'))
+                    || !$only_if_saved(true, $order_id)) {
+                    wc_add_notice(__('Unable to save your Monero order. Please try again.', 'monero_gateway'), 'error');
+                    return array('result'=>'failure');
+                }
+            } finally {
+                foreach ($filters as $filter) {
+                    remove_filter($filter, $only_if_saved);
+                }
+                $wpdb->get_var($wpdb->prepare("SELECT RELEASE_LOCK(%s)", $lock));
+            }
+        } else {
+            $order->update_status('on-hold', __('Awaiting offline payment', 'monero_gateway'));
+            wc_reduce_stock_levels(  $order_id );
+        }
         WC()->cart->empty_cart(); // Remove cart
 
         return array(
