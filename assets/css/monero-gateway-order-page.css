@@ -98,3 +98,26 @@
 #monero_toast > div.error {
     background: rgba(195, 60, 60, 0.8);
 }
+@media (max-width: 600px) {
+    body:has(.monero-receipt) :is(#monero_tx_table, .wc-block-order-confirmation-downloads__table) thead {
+        display: none;
+    }
+    body:has(.monero-receipt) :is(#monero_tx_table, .wc-block-order-confirmation-downloads__table) tr {
+        display: block;
+        margin-bottom: 1em;
+    }
+    body:has(.monero-receipt) :is(#monero_tx_table, .wc-block-order-confirmation-downloads__table) td {
+        display: block;
+        padding: .25em 0;
+        text-align: left;
+    }
+    body:has(.monero-receipt) :is(#monero_tx_table, .wc-block-order-confirmation-downloads__table) td::before {
+        content: attr(data-title);
+        font-weight: bold;
+        display: block;
+    }
+    body:has(.monero-receipt) .woocommerce-MyAccount-downloads-file {
+        display: inline-block;
+        overflow-wrap: anywhere;
+    }
+}

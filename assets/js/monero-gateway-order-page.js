@@ -92,6 +92,9 @@ function monero_updateDetails(status = monero_details.status) {
         row.insertCell().textContent = tx.txid;
         row.insertCell().textContent = Number(tx.height) ? tx.height : 'N/A';
         row.insertCell().textContent = tx.amount_formatted + ' XMR';
+        for (const cell of row.cells) {
+            cell.dataset.title = table.tHead.rows[0].cells[cell.cellIndex].textContent;
+        }
         if (!monero_order_state.txs.some(old => old.txid === tx.txid && old.amount === tx.amount)) {
             monero_showNotification('Transaction received for ' + tx.amount_formatted + ' XMR');
         }
