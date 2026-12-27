@@ -22,29 +22,19 @@
 
 <script>
 function moneroUpdateFields() {
-    var confirmType = jQuery("#woocommerce_monero_gateway_confirm_type").val();
-    jQuery("#woocommerce_monero_gateway_node_url").closest("tr").toggle(confirmType === "viewkey");
-    if(confirmType == "monero-wallet-rpc") {
-        jQuery("#woocommerce_monero_gateway_monero_address").closest("tr").hide();
-        jQuery("#woocommerce_monero_gateway_viewkey").closest("tr").hide();
-        jQuery("#woocommerce_monero_gateway_daemon_host").closest("tr").show();
-        jQuery("#woocommerce_monero_gateway_daemon_port").closest("tr").show();
-    } else {
-        jQuery("#woocommerce_monero_gateway_monero_address").closest("tr").show();
-        jQuery("#woocommerce_monero_gateway_viewkey").closest("tr").show();
-        jQuery("#woocommerce_monero_gateway_daemon_host").closest("tr").hide();
-        jQuery("#woocommerce_monero_gateway_daemon_port").closest("tr").hide();
+    const field = name => document.getElementById('woocommerce_monero_gateway_' + name);
+    const useViewKey = field('confirm_type').value === 'viewkey';
+    for (const name of ['monero_address', 'viewkey', 'node_url']) {
+        field(name).closest('tr').hidden = !useViewKey;
     }
-    var useMoneroPrices = jQuery("#woocommerce_monero_gateway_use_monero_price").is(":checked");
-    if(useMoneroPrices) {
-        jQuery("#woocommerce_monero_gateway_use_monero_price_decimals").closest("tr").show();
-    } else {
-        jQuery("#woocommerce_monero_gateway_use_monero_price_decimals").closest("tr").hide();
+    for (const name of ['daemon_host', 'daemon_port']) {
+        field(name).closest('tr').hidden = useViewKey;
     }
+    field('use_monero_price_decimals').closest('tr').hidden = !field('use_monero_price').checked;
 }
 moneroUpdateFields();
-jQuery("#woocommerce_monero_gateway_confirm_type").change(moneroUpdateFields);
-jQuery("#woocommerce_monero_gateway_use_monero_price").change(moneroUpdateFields);
+document.getElementById('woocommerce_monero_gateway_confirm_type').addEventListener('change', moneroUpdateFields);
+document.getElementById('woocommerce_monero_gateway_use_monero_price').addEventListener('change', moneroUpdateFields);
 </script>
 
 <style>

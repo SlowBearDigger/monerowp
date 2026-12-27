@@ -9,11 +9,35 @@
 .monero_details_row > * {
     padding:0 8px;
 }
-.monero_details_left {
+.monero-receipt {
+    border: 1px solid currentColor;
+    border-radius: 8px;
+    padding: 1em;
+}
+.monero-receipt .order_details {
+    display: grid;
+    gap: 1em;
+    padding: 0;
+    list-style: none;
+}
+.monero-receipt .order_details > li {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+#monero_total_due {
+    font-size: 1.2em;
+}
+#monero_tx_table {
+    overflow-wrap: anywhere;
 }
 .monero_details_main {
     flex-grow: 1;
     word-break:break-all;
+}
+#monero_fallback:not([hidden]) ~ .order_details .button-row {
+    display: none;
 }
 .monero_details_right.button-row {
     display:flex;
@@ -21,36 +45,33 @@
     align-self: self-start;
 }
 .monero_details_right.button-row button {
-    width: 32px;
-    height: 32px;
+    width: 40px;
+    height: 40px;
     padding: 6px 2px;
     margin: 0 4px;
     line-height:28px;
     text-align:center;
 }
 #monero_integrated_address {
-    line-height: 16px;
+    font-family: monospace;
+    line-height: 1.5;
 }
 #monero_qr_code_container {
-    position:fixed;
-    top:0;
-    left:0;
-    right:0;
-    bottom:0;
-    z-index:9999;
-    background:rgba(0,0,0,0.5);
-}
-#monero_qr_code {
-    position: absolute;
-    width: 256px;
-    height: 256px;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    box-sizing: content-box;
+    text-align: center;
     padding: 20px;
     background: white;
+    border: 0;
     border-radius: 5px;
+}
+#monero_qr_code_container::backdrop {
+    background: rgba(0,0,0,0.5);
+}
+#monero_qr_code {
+    margin-bottom: 20px;
+}
+#monero_qr_code img, #monero_qr_code canvas {
+    max-width: 100%;
+    height: auto;
 }
 #monero_toast {
     position: fixed;
@@ -68,7 +89,8 @@
     width: 300px;
     border-radius: 3px;
     color: white;
-    right: -400px;
+    max-width: calc(100vw - 32px);
+    box-sizing: border-box;
 }
 #monero_toast > div.success {
     background: rgba(68, 190, 117, 0.8);

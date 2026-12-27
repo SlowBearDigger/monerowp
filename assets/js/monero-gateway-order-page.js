@@ -1,105 +1,104 @@
 /*
  * Copyright (c) 2018, Ryo Currency Project
 */
-function monero_showNotification(message, type='success') {
-    var toast = jQuery('<div class="' + type + '"><span>' + message + '</span></div>');
-    jQuery('#monero_toast').append(toast);
-    toast.animate({ "right": "12px" }, "fast");
-    setInterval(function() {
-        toast.animate({ "right": "-400px" }, "fast", function() {
-            toast.remove();
-        });
-    }, 2500)
+let monero_order_state;
+
+function monero_showNotification(message, type = 'success') {
+    const toast = document.createElement('div');
+    toast.className = type;
+    toast.textContent = message;
+    document.getElementById('monero_toast').appendChild(toast);
+    setTimeout(() => toast.remove(), 2500);
 }
-function monero_showQR(show=true) {
-    jQuery('#monero_qr_code_container').toggle(show);
+
+function monero_showQR(show = true) {
+    const dialog = document.getElementById('monero_qr_code_container');
+    if (show) {
+        dialog.showModal();
+    } else {
+        dialog.close();
+    }
 }
-function monero_fetchDetails() {
-    var data = {
-        '_': jQuery.now(),
-        'order_id': monero_details.order_id
-    };
-    jQuery.get(monero_ajax_url, data, function(response) {
-        if (typeof response.error !== 'undefined') {
-            console.log(response.error);
-        } else {
-            monero_details = response;
-            monero_updateDetails();
+
+function monero_scheduleRefresh() {
+    if (!['confirmed', 'expired', 'expired_partial'].includes(monero_details.status)) {
+        setTimeout(monero_fetchDetails, 30000);
+    }
+}
+
+async function monero_fetchDetails() {
+    const url = new URL(monero_ajax_url, location.href);
+    url.searchParams.set('order_id', monero_details.order_id);
+    try {
+        const response = await fetch(url, {cache: 'no-store'});
+        if (!response.ok) throw new Error('Payment status unavailable');
+        const details = await response.json();
+        if (details.error || details.order_id !== monero_details.order_id || !Array.isArray(details.txs)) {
+            throw new Error('Invalid payment status');
         }
-    });
+        if (details.status === 'confirmed') {
+            // WooCommerce renders download links on the server after confirmation.
+            location.reload();
+            return;
+        }
+        monero_details = details;
+    } catch (error) {
+        // Do not offer a second payment until the store confirms the balance.
+        monero_updateDetails('verifying');
+        monero_scheduleRefresh();
+        return;
+    }
+    monero_updateDetails();
+    monero_scheduleRefresh();
 }
 
-function monero_updateDetails() {
+function monero_updateDetails(status = monero_details.status) {
+    const details = monero_details;
+    const canPay = status === 'unpaid' || status === 'partial';
+    const messages = document.getElementById('monero_payment_messages');
+    for (const message of messages.children) {
+        message.style.display = message.classList.contains('monero_payment_' + status) ? 'inline' : 'none';
+    }
+    for (const time of messages.querySelectorAll('.monero_payment_expire_time')) {
+        time.textContent = details.order_expires;
+    }
+    messages.querySelector('.monero_confirm_time').textContent = details.time_to_confirm;
+    for (const button of messages.closest('section').querySelectorAll('.button-row button')) {
+        button.disabled = !canPay;
+    }
 
-    var details = monero_details;
+    document.getElementById('monero_exchange_rate').textContent = '1 XMR = ' + details.rate_formatted + ' ' + details.currency;
+    document.getElementById('monero_total_amount').textContent = details.amount_total_formatted;
+    document.getElementById('monero_total_paid').textContent = details.amount_paid_formatted;
+    document.getElementById('monero_total_due').textContent = details.amount_due_formatted;
+    document.getElementById('monero_integrated_address').textContent = details.integrated_address;
 
-    var canPay = details.status === 'unpaid' || details.status === 'partial';
-    var messages = jQuery('#monero_payment_messages');
-    messages.children().hide();
-    messages.children('.monero_payment_' + details.status).show();
-    messages.find('.monero_payment_expire_time').text(details.order_expires);
-    messages.find('.monero_confirm_time').text(details.time_to_confirm);
-    messages.closest('section').find('.button-row button').prop('disabled', !canPay);
-
-    jQuery('#monero_exchange_rate').html('1 XMR = '+details.rate_formatted+' '+details.currency);
-    jQuery('#monero_total_amount').html(details.amount_total_formatted);
-    jQuery('#monero_total_paid').html(details.amount_paid_formatted);
-    jQuery('#monero_total_due').html(details.amount_due_formatted);
-
-    jQuery('#monero_integrated_address').html(details.integrated_address);
-
-    if(monero_show_qr) {
-        var qr = jQuery('#monero_qr_code').html('');
+    if (monero_show_qr) {
+        const qr = document.getElementById('monero_qr_code');
+        qr.replaceChildren();
         if (canPay) {
-            new QRCode(qr.get(0), details.qrcode_uri);
+            new QRCode(qr, details.qrcode_uri);
         } else {
             monero_showQR(false);
         }
     }
 
-    if(details.txs.length) {
-        jQuery('#monero_tx_table').show();
-        jQuery('#monero_tx_none').hide();
-        jQuery('#monero_tx_table tbody').html('');
-        for(var i=0; i < details.txs.length; i++) {
-            var tx = details.txs[i];
-            var height = tx.height == 0 ? 'N/A' : tx.height;
-            var row = ''+
-                '<tr>'+
-                '<td style="word-break: break-all">'+
-                tx.txid+
-                '</td>'+
-                '<td>'+height+'</td>'+
-                '<td>'+tx.amount_formatted+' Monero</td>'+
-                '</tr>';
-
-            jQuery('#monero_tx_table tbody').append(row);
-        }
-    } else {
-        jQuery('#monero_tx_table').hide();
-        jQuery('#monero_tx_none').show();
-    }
-
-    // Show state change notifications
-    var new_txs = details.txs;
-    var old_txs = monero_order_state.txs;
-    if(new_txs.length != old_txs.length) {
-        for(var i = 0; i < new_txs.length; i++) {
-            var is_new_tx = true;
-            for(var j = 0; j < old_txs.length; j++) {
-                if(new_txs[i].txid == old_txs[j].txid && new_txs[i].amount == old_txs[j].amount) {
-                    is_new_tx = false;
-                    break;
-                }
-            }
-            if(is_new_tx) {
-                monero_showNotification('Transaction received for '+new_txs[i].amount_formatted+' Monero');
-            }
+    const table = document.getElementById('monero_tx_table');
+    table.style.display = details.txs.length ? 'table' : 'none';
+    const body = table.tBodies[0];
+    body.replaceChildren();
+    for (const tx of details.txs) {
+        const row = body.insertRow();
+        row.insertCell().textContent = tx.txid;
+        row.insertCell().textContent = Number(tx.height) ? tx.height : 'N/A';
+        row.insertCell().textContent = tx.amount_formatted + ' XMR';
+        if (!monero_order_state.txs.some(old => old.txid === tx.txid && old.amount === tx.amount)) {
+            monero_showNotification('Transaction received for ' + tx.amount_formatted + ' XMR');
         }
     }
 
-    if(details.status != monero_order_state.status) {
-        switch(details.status) {
+    if (details.status !== monero_order_state.status) {
+        switch (details.status) {
             case 'paid':
                 monero_showNotification('Your order has been paid in full');
                 break;
@@ -112,33 +111,19 @@ function monero_updateDetails() {
                 break;
         }
     }
-
-    monero_order_state = {
-        status: monero_details.status,
-        txs: monero_details.txs
-    };
-
+    monero_order_state = details;
 }
-jQuery(document).ready(function($) {
-    if (typeof monero_details !== 'undefined') {
-        monero_order_state = {
-            status: monero_details.status,
-            txs: monero_details.txs
-        };
-        setInterval(monero_fetchDetails, 30000);
-        monero_updateDetails();
-        new ClipboardJS('.clipboard').on('success', function(e) {
-            e.clearSelection();
-            if(e.trigger.disabled) return;
-            switch(e.trigger.getAttribute('data-clipboard-target')) {
-                case '#monero_integrated_address':
-                    monero_showNotification('Copied destination address!');
-                    break;
-                case '#monero_total_due':
-                    monero_showNotification('Copied total amount due!');
-                    break;
-            }
-            e.clearSelection();
-        });
-    }
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof monero_details === 'undefined') return;
+    monero_order_state = monero_details;
+    monero_updateDetails();
+    document.getElementById('monero_fallback').hidden = true;
+    monero_scheduleRefresh();
+    new ClipboardJS('.monero_details_row .clipboard').on('success', event => {
+        event.clearSelection();
+        if (event.trigger.disabled) return;
+        const address = event.trigger.dataset.clipboardTarget === '#monero_integrated_address';
+        monero_showNotification(address ? 'Copied destination address!' : 'Copied total amount due!');
+    }).on('error', () => monero_showNotification('Select the text and copy it manually.', 'error'));
 });

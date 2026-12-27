@@ -181,12 +181,15 @@ function monero_init() {
     function monero_enqueue_scripts() {
         if(Monero_Gateway::use_monero_price())
             wp_dequeue_script('wc-cart-fragments');
-        if(Monero_Gateway::use_qr_code())
+        $dependencies = array('monero-clipboard-js');
+        if (Monero_Gateway::use_qr_code()) {
             wp_enqueue_script('monero-qr-code', MONERO_GATEWAY_PLUGIN_URL.'assets/js/qrcode.min.js');
+            $dependencies[] = 'monero-qr-code';
+        }
 
         wp_enqueue_script('monero-clipboard-js', MONERO_GATEWAY_PLUGIN_URL.'assets/js/clipboard.min.js');
-        wp_enqueue_script('monero-gateway', MONERO_GATEWAY_PLUGIN_URL.'assets/js/monero-gateway-order-page.js', array('jquery'));
-        wp_enqueue_style('monero-gateway', MONERO_GATEWAY_PLUGIN_URL.'assets/css/monero-gateway-order-page.css');
+        wp_enqueue_script('monero-gateway', MONERO_GATEWAY_PLUGIN_URL.'assets/js/monero-gateway-order-page.js', $dependencies, '3.0.5', true);
+        wp_enqueue_style('monero-gateway', MONERO_GATEWAY_PLUGIN_URL.'assets/css/monero-gateway-order-page.css', array(), '3.0.5');
     }
 
     // [monero-price currency="USD"]
