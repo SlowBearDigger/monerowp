@@ -187,7 +187,22 @@ final class Monero_View_Key
         if (!$settle && !$expire) {
             return;
         }
-        $order = wc_get_order($order->get_id());
+        // A classic order can stay cached while an admin cancels it during the scan.
+        if ($order->get_data_store()->get_current_class_name() === 'WC_Order_Data_Store_CPT') {
+            clean_post_cache($order->get_id());
+        }
+        require_once __DIR__.'/class-monero-settlement-order.php';
+        try {
+            if (get_class($order) === \Automattic\WooCommerce\Admin\Overrides\Order::class) {
+                $order = new Monero_Admin_Settlement_Order($order->get_id());
+            } elseif (get_class($order) === 'WC_Order') {
+                $order = new Monero_Settlement_Order($order->get_id());
+            } else {
+                $order = wc_get_order($order->get_id());
+            }
+        } catch (Exception $error) {
+            return;
+        }
         if (!$order || !$order->has_status('on-hold') || $order->get_payment_method() !== 'monero_gateway') {
             return;
         }
