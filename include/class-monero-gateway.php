@@ -642,8 +642,17 @@ class Monero_Gateway extends WC_Payment_Gateway
             $confirmed = $details[0]->confirmed == 1;
             $pending = $details[0]->pending == 1;
 
+            $verifying = false;
+            if ($pending && self::$confirm_type === 'viewkey') {
+                $order = wc_get_order($order_id);
+                $scan = $order ? $order->get_meta('_monero_scan') : null;
+                $verifying = !empty($scan['verifying']) || (!$paid && $order_expires_seconds <= 0);
+            }
+
             if($confirmed) {
                 $status = 'confirmed';
+            } elseif ($verifying) {
+                $status = 'verifying';
             } else if($paid) {
                 $status = 'paid';
             } else if($pending && $order_expires_seconds > 0) {

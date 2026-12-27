@@ -33,34 +33,13 @@ function monero_updateDetails() {
 
     var details = monero_details;
 
-    jQuery('#monero_payment_messages').children().hide();
-    switch(details.status) {
-        case 'unpaid':
-            jQuery('.monero_payment_unpaid').show();
-            jQuery('.monero_payment_expire_time').html(details.order_expires);
-            break;
-        case 'partial':
-            jQuery('.monero_payment_partial').show();
-            jQuery('.monero_payment_expire_time').html(details.order_expires);
-            break;
-        case 'paid':
-            jQuery('.monero_payment_paid').show();
-            jQuery('.monero_confirm_time').html(details.time_to_confirm);
-            jQuery('.button-row button').prop("disabled",true);
-            break;
-        case 'confirmed':
-            jQuery('.monero_payment_confirmed').show();
-            jQuery('.button-row button').prop("disabled",true);
-            break;
-        case 'expired':
-            jQuery('.monero_payment_expired').show();
-            jQuery('.button-row button').prop("disabled",true);
-            break;
-        case 'expired_partial':
-            jQuery('.monero_payment_expired_partial').show();
-            jQuery('.button-row button').prop("disabled",true);
-            break;
-    }
+    var canPay = details.status === 'unpaid' || details.status === 'partial';
+    var messages = jQuery('#monero_payment_messages');
+    messages.children().hide();
+    messages.children('.monero_payment_' + details.status).show();
+    messages.find('.monero_payment_expire_time').text(details.order_expires);
+    messages.find('.monero_confirm_time').text(details.time_to_confirm);
+    messages.closest('section').find('.button-row button').prop('disabled', !canPay);
 
     jQuery('#monero_exchange_rate').html('1 XMR = '+details.rate_formatted+' '+details.currency);
     jQuery('#monero_total_amount').html(details.amount_total_formatted);
@@ -71,7 +50,11 @@ function monero_updateDetails() {
 
     if(monero_show_qr) {
         var qr = jQuery('#monero_qr_code').html('');
-        new QRCode(qr.get(0), details.qrcode_uri);
+        if (canPay) {
+            new QRCode(qr.get(0), details.qrcode_uri);
+        } else {
+            monero_showQR(false);
+        }
     }
 
     if(details.txs.length) {

@@ -8,6 +8,7 @@
                 'partial' => __('Partial payment received. Please pay only the remaining balance.', 'monero_gateway'),
                 'paid' => __('Payment detected. Waiting for confirmation.', 'monero_gateway'),
                 'confirmed' => __('Payment confirmed. Thank you!', 'monero_gateway'),
+                'verifying' => __('We are checking the payment status. Do not pay again. Contact the store if you need help.', 'monero_gateway'),
                 'expired' => __('This invoice has expired. Please place a new order.', 'monero_gateway'),
                 'expired_partial' => __('This invoice expired after a partial payment. Please contact the store.', 'monero_gateway'),
             );
@@ -26,6 +27,8 @@
         <span class="monero_payment_paid">Payment detected. Waiting for confirmation. Estimated time remaining: <span class="monero_confirm_time"></span>. <?php if(is_wc_endpoint_url('order-received')): ?><br/>You can <a href="<?php echo $details['my_order_url']; ?>">check your payment status</a> anytime in your account dashboard.<?php endif; ?></span>
 
         <span class="monero_payment_confirmed">Your order has been confirmed. Thank you for paying with Monero!</span>
+
+        <span class="monero_payment_verifying"><?php esc_html_e('We are checking the payment status. Do not pay again. Contact the store if you need help.', 'monero_gateway'); ?></span>
 
         <span class="monero_payment_expired">Your order has expired. Please place another order to complete your purchase.</span>
 

@@ -57,8 +57,8 @@ Note on security: using this option, while the most secure, requires you to run 
 * `Enable / Disable` - Turn on or off Monero gateway. (Default: Disable)
 * `Title` - Name of the payment gateway as displayed to the customer. (Default: Monero Gateway)
 * `Discount for using Monero` - Percentage discount applied to orders for paying with Monero. Can also be negative to apply a surcharge. (Default: 0)
-* `Order valid time` - Number of seconds after order is placed that the transaction must be seen in the mempool. (Default: 3600 [1 hour])
-* `Number of confirmations` - Number of confirmations the transaction must recieve before the order is marked as complete. Use `0` for nearly instant confirmation. (Default: 5)
+* `Order valid time` - Payment window in seconds (default 3600). In view-key mode the store checks the chain and transaction pool before cancelling an unpaid order. If the node cannot return the pool, the order stays on hold for review.
+* `Number of confirmations` - Blocks required before fulfillment (default 5). Zero allows unconfirmed payments and carries a higher risk. In view-key mode it requires a node that supports `/get_transaction_pool`.
 * `Confirmation Type` - Confirm transactions with either your viewkey, or by using `monero-wallet-rpc`. (Default: viewkey)
 * `Monero Address` (if confirmation type is viewkey) - Your public Monero address starting with 4. (No default)
 * `Secret Viewkey` (if confirmation type is viewkey) - Your *private* viewkey (No default)

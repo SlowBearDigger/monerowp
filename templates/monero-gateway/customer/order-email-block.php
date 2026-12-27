@@ -6,6 +6,10 @@
 
 <p style="margin: 0 0 16px;">Your order has been confirmed. Thank you for paying with Monero!</p>
 
+<?php elseif($details['status'] === 'verifying'): ?>
+
+<p><?php esc_html_e('We are checking the payment status. Do not pay again. Contact the store if you need help.', 'monero_gateway'); ?></p>
+
 <?php elseif($details['status'] == 'expired' || $details['status'] == 'expired_partial'): ?>
 
 <h2 style="color: #96588a; display: block; font-family: 'Helvetica Neue', Helvetica, Roboto, Arial, sans-serif; font-size: 18px; font-weight: bold; line-height: 130%; margin: 0 0 18px; text-align: left;">

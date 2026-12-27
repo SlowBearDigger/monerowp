@@ -42,6 +42,9 @@
                  case 'unpaid':
                      echo '<span style="color:#ffae42">Pending payment</span>';
                      break;
+                 case 'verifying':
+                     esc_html_e('Checking payment status', 'monero_gateway');
+                     break;
                  case 'expired_partial':
                      echo '<span style="color:#dc143c">Expired, partial payment made</span>';
                      break;
