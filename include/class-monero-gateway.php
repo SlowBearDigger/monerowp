@@ -707,8 +707,10 @@ class Monero_Gateway extends WC_Payment_Gateway
             $verifying = false;
             if ($pending && self::$confirm_type === 'viewkey') {
                 $order = wc_get_order($order_id);
+                // A store manager can close an order before the next scanner run.
+                $pending = $order && $order->has_status('on-hold') && $order->get_payment_method() === self::$_id;
                 $scan = $order ? $order->get_meta('_monero_scan') : null;
-                $verifying = !empty($scan['verifying']) || (!$paid && $order_expires_seconds <= 0);
+                $verifying = $pending && (!empty($scan['verifying']) || (!$paid && $order_expires_seconds <= 0));
             }
 
             if($confirmed) {

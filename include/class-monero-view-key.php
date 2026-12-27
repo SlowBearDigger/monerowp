@@ -66,6 +66,11 @@ final class Monero_View_Key
             $quotes = $wpdb->prefix.'monero_gateway_quotes';
             if ($order->has_status('on-hold')) {
                 $this->update($order, $quote, $start, $tip, $confirmations, $lifetime);
+                // WooCommerce can change the in-memory status even if saving failed.
+                $order = wc_get_order($id);
+                if (!$order || $order->get_payment_method() !== 'monero_gateway') {
+                    return;
+                }
             }
             // A retry can finish the quote after an interrupted WooCommerce update.
             if ($order->is_paid() || $order->has_status('cancelled')) {
@@ -171,11 +176,24 @@ final class Monero_View_Key
                 $wpdb->query('ROLLBACK');
             }
         }
+        // A known transaction alone cannot confirm the block after a fork or timeout.
+        if (empty($scan['anchor_verified'])) {
+            return;
+        }
         $paymentHash = $paymentHash ?? $poolHash;
-        // The lookup may have preceded a fork detected by the block scan.
-        if (!$scan['reset'] && $result['paid'] && $paymentHash !== null) {
+        $settle = $result['paid'] && $paymentHash !== null;
+        // A transfer can leave the pool for a new block during the scan.
+        $expire = $canExpire && $pool === array() && $this->height() === $tip;
+        if (!$settle && !$expire) {
+            return;
+        }
+        $order = wc_get_order($order->get_id());
+        if (!$order || !$order->has_status('on-hold') || $order->get_payment_method() !== 'monero_gateway') {
+            return;
+        }
+        if ($settle) {
             $order->payment_complete($paymentHash);
-        } elseif ($canExpire && $pool === array()) {
+        } else {
             $order->update_status('cancelled', __('Payment has expired.', 'monero_gateway'));
         }
     }

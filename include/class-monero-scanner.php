@@ -699,7 +699,10 @@ class Monero_Scanner {
 			if ( $last >= (int) $to_height && empty( $opts['retain_anchor'] ) ) {
 				$progress = null;
 			}
-			return array( 'matches' => $matches, 'scanned_to' => $last, 'cursor' => $progress, 'reset' => false );
+			return array(
+				'matches' => $matches, 'scanned_to' => $last, 'cursor' => $progress,
+				'reset' => false, 'anchor_verified' => null !== $touched,
+			);
 		} finally {
 			$this->deadline = $original_deadline;
 		}
