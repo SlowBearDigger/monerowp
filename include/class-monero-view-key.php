@@ -85,32 +85,45 @@ final class Monero_View_Key
         $cursor = $state['cursor'] ?? null;
         $from = $cursor['height'] ?? max($start, ($state['height'] ?? $start) - 3);
         $this->scanner->set_time_budget(20);
-        $rows = $this->scanner->verify_payments($state['txids'] ?? array(), $address, $this->key, array('tip'=>$tip));
+        // Verify known receipts before the block scan spends the remaining budget.
+        $known = $state['txids'] ?? array();
+        $rows = $this->scanner->verify_payments($known, $address, $this->key, array('tip'=>$tip));
         if ($rows === null) {
             return;
         }
         $scan = $this->scanner->scan_all($address, $this->key, $from, $tip - 1, array(
             'tip'=>$tip, 'cursor'=>$cursor, 'restore_height'=>$start, 'retain_anchor'=>true
         ));
-        if ($scan['reset']) {
-            $order->update_meta_data('_monero_scan', array('txids'=>$state['txids'] ?? array()));
-            $order->save_meta_data();
-            return;
-        }
         $rows = array_merge($rows, $scan['matches']);
         $expired = strtotime($quote->now) - strtotime($quote->created) > $lifetime;
-        // A pending transfer must not be lost just because the invoice timer ran out.
-        if ($confirmations === 0 || ($expired && !$rows && $scan['scanned_to'] === $tip - 1)) {
+        $canExpire = $expired && !$known && !$rows && $scan['scanned_to'] === $tip - 1;
+        $pool = null;
+        if ($confirmations === 0 || $canExpire) {
             $pool = $this->scanner->scan_pool($address, $this->key);
             if ($pool !== null) {
                 $rows = array_merge($rows, $pool);
             }
         }
-        $rows = Monero_Util::dedup_outputs($rows);
+        // A pool conflict can be reported by only one of two reads of the same transaction.
+        $conflicts = array();
+        foreach ($rows as $index=>$row) {
+            if (empty($row['commitment_ok']) || !preg_match('/^[a-f0-9]{64}$/iD', $row['txid'] ?? '')
+                || bccomp($row['amount_atomic'], '0', 0) <= 0) {
+                unset($rows[$index]);
+            } elseif (!empty($row['double_spend_seen'])) {
+                $conflicts[$row['txid']] = true;
+            }
+        }
+        $rows = array_filter(Monero_Util::dedup_outputs($rows), static function ($row) use ($conflicts) {
+            return !isset($conflicts[$row['txid']]);
+        });
         $result = Monero_Util::summarize_payments($rows, $quote->amount_total, 0, $confirmations);
-        // Store receipts and their cursor together so a failed write can only repeat work.
-        $next = array('cursor'=>$scan['cursor'], 'height'=>$scan['scanned_to'],
-            'txids'=>array_values(array_unique($result['txids'])));
+        // Keep watching detached payments without counting them or asking the buyer to resend.
+        $watch = array_unique(array_merge($known, array_keys($conflicts), $result['txids']));
+        $next = array('cursor'=>$scan['cursor'], 'height'=>$scan['scanned_to'], 'txids'=>array_values($watch));
+        if (!$result['paid'] && array_diff($watch, $result['txids'])) {
+            $next['verifying'] = true;
+        }
         $order->update_meta_data('_monero_scan', $next);
         $order->save_meta_data();
         $order->read_meta_data(true);
@@ -119,11 +132,17 @@ final class Monero_View_Key
         }
 
         $transactions = array();
+        $paymentHash = null;
+        $poolHash = null;
         foreach ($rows as $row) {
-            if (empty($row['commitment_ok']) || !empty($row['double_spend_seen'])) {
-                continue;
-            }
             $hash = $row['txid'];
+            if (empty($row['locked'])) {
+                if ($row['in_pool'] && $confirmations === 0) {
+                    $poolHash = $hash;
+                } elseif (!$row['in_pool'] && isset($row['confirmations']) && $row['confirmations'] >= $confirmations) {
+                    $paymentHash = $hash;
+                }
+            }
             $transactions[$hash]['amount'] = bcadd($transactions[$hash]['amount'] ?? '0', $row['amount_atomic'], 0);
             $transactions[$hash]['height'] = $row['in_pool'] ? 0 : $tip - $row['confirmations'];
         }
@@ -152,9 +171,11 @@ final class Monero_View_Key
                 $wpdb->query('ROLLBACK');
             }
         }
-        if ($result['paid']) {
-            $order->payment_complete(reset($result['txids']));
-        } elseif ($expired && !$rows && $scan['scanned_to'] === $tip - 1 && $pool === array()) {
+        $paymentHash = $paymentHash ?? $poolHash;
+        // The lookup may have preceded a fork detected by the block scan.
+        if (!$scan['reset'] && $result['paid'] && $paymentHash !== null) {
+            $order->payment_complete($paymentHash);
+        } elseif ($canExpire && $pool === array()) {
             $order->update_status('cancelled', __('Payment has expired.', 'monero_gateway'));
         }
     }
