@@ -20,9 +20,9 @@
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 */
-namespace MoneroIntegrations\MoneroPhp;
+namespace MoneroWP\Vendor\MoneroPhp;
 
-use kornrunner\Keccak as keccak;
+use MoneroWP\Vendor\kornrunner\Keccak as keccak;
     use Exception;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; } // vendored: no direct web access

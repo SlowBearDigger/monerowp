@@ -20,7 +20,7 @@
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 */
-namespace MoneroIntegrations\MoneroPhp;
+namespace MoneroWP\Vendor\MoneroPhp;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; } // vendored: no direct web access
 

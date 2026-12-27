@@ -13,8 +13,8 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 $xmrpay_vendor = __DIR__;
-require_once $xmrpay_vendor . '/Keccak.php';     // kornrunner\Keccak
-require_once dirname(__DIR__, 2) . '/class-monero-base58.php';     // MoneroIntegrations\MoneroPhp\base58
+require_once $xmrpay_vendor . '/Keccak.php';     // MoneroWP\Vendor\kornrunner\Keccak
+require_once dirname(__DIR__, 2) . '/class-monero-base58.php';     // MoneroWP\Vendor\MoneroPhp\base58
 require_once $xmrpay_vendor . '/Varint.php';     // ...\Varint
 require_once dirname(__DIR__, 2) . '/crypto/ed25519.php';    // ...\ed25519
-require_once $xmrpay_vendor . '/Cryptonote.php'; // ...\Cryptonote (uses kornrunner\Keccak + the above)
+require_once $xmrpay_vendor . '/Cryptonote.php'; // ...\Cryptonote (uses MoneroWP\Vendor\kornrunner\Keccak + the above)

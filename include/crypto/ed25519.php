@@ -30,7 +30,7 @@
  *
  * @link   http://ed25519.cr.yp.to/software.html Other ED25519 implementations this is referenced from
  */
-namespace MoneroIntegrations\MoneroPhp;
+namespace MoneroWP\Vendor\MoneroPhp;
 
 use Exception;
 

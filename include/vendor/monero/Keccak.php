@@ -1,6 +1,6 @@
 <?php
 
-namespace kornrunner;
+namespace MoneroWP\Vendor\kornrunner;
 
 use Exception;
 use function mb_strlen;

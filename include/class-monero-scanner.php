@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/vendor/monero/load.php';
 require_once __DIR__ . '/class-monero-node-config.php';
 
-use MoneroIntegrations\MoneroPhp\Cryptonote;
+use MoneroWP\Vendor\MoneroPhp\Cryptonote;
 
 class Monero_Scanner {
 

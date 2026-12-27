@@ -27,7 +27,7 @@
  *
  */
 
-namespace MoneroIntegrations\MoneroPhp;
+namespace MoneroWP\Vendor\MoneroPhp;
 use Exception;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; } // vendored: no direct web access
