@@ -47,7 +47,13 @@ function monero_init() {
     require_once('include/class-monero-gateway.php');
 
     // Create a new instance of the gateway so we have static variables set up
-    new Monero_Gateway($add_action=false);
+    $gateway = new Monero_Gateway(false);
+    add_action('woocommerce_before_checkout_form', function () use ($gateway) {
+        echo $gateway->rate_notice();
+    });
+    add_filter('render_block_woocommerce/checkout', function ($content) use ($gateway) {
+        return $gateway->rate_notice() . $content;
+    });
 
     // Include our Admin interface class
     require_once('include/admin/class-monero-admin-interface.php');
@@ -193,7 +199,13 @@ function monero_init() {
         ), $atts );
 
         $currency = strtoupper($a['currency']);
+        if (!preg_match('/^[A-Z0-9]+$/D', $currency)) {
+            return '';
+        }
         $rate = Monero_Gateway::get_live_rate($currency);
+        if (!$rate) {
+            return '';
+        }
         if($currency == 'BTC')
             $rate_formatted = sprintf('%.8f', $rate / 1e8);
         else

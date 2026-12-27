@@ -14,7 +14,7 @@ final class Monero_Blocks_Support extends AbstractPaymentMethodType
 
     public function is_active()
     {
-        return 'yes' === $this->get_setting('enabled');
+        return 'yes' === $this->get_setting('enabled') && Monero_Gateway::get_live_rate(get_woocommerce_currency()) > 0;
     }
 
     public function get_payment_method_script_handles()

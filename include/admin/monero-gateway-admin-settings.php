@@ -108,6 +108,19 @@ return array(
         'description' => __('Enable this to show a QR code after checkout with payment details.'),
         'default' => 'no'
     ),
+    'rate_stale_minutes' => array(
+        'title' => __('Exchange rate timeout (minutes)', 'monero_gateway'),
+        'type' => 'number',
+        'default' => '30',
+        'custom_attributes' => array('min' => '1', 'max' => '10080', 'step' => '1'),
+        'description' => __('After this long without a fresh rate, hide Monero at checkout until the feed recovers. Stores priced in XMR are unaffected.', 'monero_gateway'),
+    ),
+    'rate_stale_message' => array(
+        'title' => __('Message when the exchange rate expires', 'monero_gateway'),
+        'type' => 'text',
+        'default' => '',
+        'description' => __('Leave blank to use the default checkout message.', 'monero_gateway'),
+    ),
     'use_monero_price' => array(
         'title' => __('Show Prices in Monero', 'monero_gateway'),
         'label' => __('Show Prices in Monero', 'monero_gateway'),

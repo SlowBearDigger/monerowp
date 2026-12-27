@@ -110,6 +110,25 @@ class Monero_Gateway extends WC_Payment_Gateway
         $this->form_fields = include 'admin/monero-gateway-admin-settings.php';
     }
 
+    public function is_available()
+    {
+        return parent::is_available() && self::get_live_rate(get_woocommerce_currency()) > 0;
+    }
+
+    private function rate_unavailable_message()
+    {
+        $message = trim($this->get_option('rate_stale_message', ''));
+        return $message !== '' ? $message : __('The Monero price is unavailable. Please try again later.', 'monero_gateway');
+    }
+
+    public function rate_notice()
+    {
+        if ($this->enabled !== 'yes' || self::get_live_rate(get_woocommerce_currency()) > 0) {
+            return '';
+        }
+        return wc_print_notice(esc_html($this->rate_unavailable_message()), 'notice', array(), true);
+    }
+
     public function needs_setup()
     {
         return self::$confirm_type === 'viewkey' && !self::$view_scanner->height();
@@ -120,6 +139,16 @@ class Monero_Gateway extends WC_Payment_Gateway
         return is_scalar($value) && ctype_digit((string) $value) && $value <= 60;
     }
 
+    private static function reject_settings($previous, $message)
+    {
+        if (class_exists('WC_Admin_Settings')) {
+            WC_Admin_Settings::add_error($message);
+        } else {
+            self::$_errors[] = $message;
+        }
+        return $previous;
+    }
+
     public static function validate_settings($settings, $previous)
     {
         global $wpdb;
@@ -128,8 +157,7 @@ class Monero_Gateway extends WC_Payment_Gateway
         }
         $method = $settings['confirm_type'] ?? '';
         if (!in_array($method, array('viewkey', 'monero-wallet-rpc'), true)) {
-            self::$_errors[] = __('Choose a payment confirmation method.', 'monero_gateway');
-            return $previous;
+            return self::reject_settings($previous, __('Choose a payment confirmation method.', 'monero_gateway'));
         }
         if (($settings['viewkey'] ?? '') === '') {
             $settings['viewkey'] = $previous['viewkey'] ?? '';
@@ -138,17 +166,19 @@ class Monero_Gateway extends WC_Payment_Gateway
         $lifetime = $settings['valid_time'] ?? '';
         if (!self::valid_confirmations($confirmations)
             || !is_scalar($lifetime) || !ctype_digit((string) $lifetime) || $lifetime < 600 || $lifetime >= 604800) {
-            self::$_errors[] = __('Use 0 to 60 confirmations and an order lifetime between 600 and 604799 seconds.', 'monero_gateway');
-            return $previous;
+            return self::reject_settings($previous, __('Use 0 to 60 confirmations and an order lifetime between 600 and 604799 seconds.', 'monero_gateway'));
         }
 
+        $minutes = $settings['rate_stale_minutes'] ?? '30';
+        if (!is_scalar($minutes) || !ctype_digit((string) $minutes) || $minutes < 1 || $minutes > 10080) {
+            return self::reject_settings($previous, __('Enter a whole number from 1 to 10080 minutes for the exchange rate timeout.', 'monero_gateway'));
+        }
         $switching = $method !== ($previous['confirm_type'] ?? $method);
         $changing_wallet = $method === 'viewkey' && !empty($previous['monero_address'])
             && $previous['monero_address'] !== ($settings['monero_address'] ?? '');
         if (($switching || $changing_wallet)
             && $wpdb->get_var("SELECT 1 FROM {$wpdb->prefix}monero_gateway_quotes WHERE pending=1 AND LENGTH(payment_id)=95 LIMIT 1")) {
-            self::$_errors[] = __('Finish or cancel pending Monero invoices before changing wallets or confirmation methods.', 'monero_gateway');
-            return $previous;
+            return self::reject_settings($previous, __('Finish or cancel pending Monero invoices before changing wallets or confirmation methods.', 'monero_gateway'));
         }
         $new_key = $settings['viewkey'] !== ($previous['viewkey'] ?? '');
         if ($method === 'viewkey' && ($new_key || ($settings['enabled'] ?? 'no') === 'yes')) {
@@ -159,8 +189,7 @@ class Monero_Gateway extends WC_Payment_Gateway
                 $settings['viewkey']
             );
             if (!$scanner->height()) {
-                self::$_errors[] = __('Settings unchanged. Check your primary address, private view key and node connection.', 'monero_gateway');
-                return $previous;
+                return self::reject_settings($previous, __('Settings unchanged. Check your primary address, private view key and node connection.', 'monero_gateway'));
             }
         }
         return $settings;
@@ -280,7 +309,7 @@ class Monero_Gateway extends WC_Payment_Gateway
         $fiat_amount = $order->get_total('');
         
         if (!$rate || $rate < 0) {
-            wc_add_notice(__('The Monero price is unavailable. Please try again later.', 'monero_gateway'), 'error');
+            wc_add_notice(esc_html($this->rate_unavailable_message()), 'error');
             return array('result'=>'failure');
         }
         if (self::$confirm_type === 'viewkey') {
@@ -395,20 +424,26 @@ class Monero_Gateway extends WC_Payment_Gateway
         $curl = curl_init();
         curl_setopt_array($curl, array(
             CURLOPT_RETURNTRANSFER => 1,
+            CURLOPT_TIMEOUT => 12,
             CURLOPT_URL => $api_link,
             CURLOPT_USERAGENT => 'MoneroWP WooCommerce Gateway (+https://github.com/monero-integrations/monerowp)',
         ));
         $resp = curl_exec($curl);
+        $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
         curl_close($curl);
-        $price = json_decode($resp, true);
+        $price = $status === 200 && is_string($resp) ? json_decode($resp, true) : null;
 
         if(isset($price['monero']) && is_array($price['monero'])) {
             $table_name = $wpdb->prefix.'monero_gateway_live_rates';
             foreach($price['monero'] as $currency=>$rate) {
+                if (!is_numeric($rate) || $rate < 0.00000001 || $rate > PHP_INT_MAX / 1e8) {
+                    continue;
+                }
                 // shift decimal eight places for precise int storage
                 $rate = intval($rate * 1e8);
                 $query = $wpdb->prepare("INSERT INTO $table_name (currency, rate, updated) VALUES (%s, %d, NOW()) ON DUPLICATE KEY UPDATE rate=%d, updated=NOW()", array($currency, $rate, $rate));
                 $result = $wpdb->query($query);
+                unset(self::$rates[strtoupper($currency)]);
                 if($result === false){
                     self::$log->add('Monero_Payments', "[ERROR] Impossible to write DB. Please check your DB connection or enable Debugging.");
                 }
@@ -901,18 +936,21 @@ HTML;
 
     public static function get_live_rate($currency)
     {
-        if (in_array(strtoupper($currency), array('MONERO', 'XMR'), true))
+        $currency = strtoupper($currency);
+        if (in_array($currency, array('MONERO', 'XMR'), true))
             return 100000000;
 
-        if(isset(self::$rates[$currency]))
+        if (array_key_exists($currency, self::$rates))
             return self::$rates[$currency];
 
         global $wpdb;
         $table_name = $wpdb->prefix.'monero_gateway_live_rates';
+        $settings = get_option('woocommerce_monero_gateway_settings', array());
+        $minutes = (int) ($settings['rate_stale_minutes'] ?? 30);
         // Existing invoices keep their quoted rate during a feed outage.
         $query = $wpdb->prepare(
-            "SELECT rate FROM $table_name WHERE currency = %s AND updated > NOW() - INTERVAL 30 MINUTE",
-            $currency
+            "SELECT rate FROM $table_name WHERE currency = %s AND rate > 0 AND updated > NOW() - INTERVAL %d MINUTE AND updated <= NOW()",
+            $currency, max(1, min(10080, $minutes))
         );
 
         $rate = $wpdb->get_var($query);
