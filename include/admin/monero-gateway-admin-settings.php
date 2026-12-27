@@ -61,7 +61,7 @@ return array(
     'viewkey' => array(
         'title' => __('Private view key', 'monero_gateway'),
         'type' => 'password',
-        'description' => __('Use the private view key for this address. Never enter your spend key or seed.', 'monero_gateway')
+        'description' => __('Leave blank to keep the saved view key. Never enter a spend key or seed.', 'monero_gateway')
     ),
     'node_url' => array(
         'title' => __('Monero node URL', 'monero_gateway'),

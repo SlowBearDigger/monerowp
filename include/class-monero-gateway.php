@@ -72,7 +72,8 @@ class Monero_Gateway extends WC_Payment_Gateway
         $this->description = $this->settings['description'];
         self::$discount = $this->settings['discount'];
         self::$valid_time = $this->settings['valid_time'];
-        self::$confirms = $this->settings['confirms'];
+        $confirmations = $this->settings['confirms'] ?? '';
+        self::$confirms = self::valid_confirmations($confirmations) ? (int) $confirmations : 5;
         self::$confirm_type = $this->settings['confirm_type'];
         self::$address = $this->settings['monero_address'];
         self::$viewkey = $this->settings['viewkey'];
@@ -109,37 +110,60 @@ class Monero_Gateway extends WC_Payment_Gateway
         $this->form_fields = include 'admin/monero-gateway-admin-settings.php';
     }
 
-    public function process_admin_options()
+    public function needs_setup()
     {
-        $data = $this->get_post_data();
-        if (isset($data[$this->get_field_key('enabled')])
-            && ($data[$this->get_field_key('confirm_type')] ?? '') === 'viewkey') {
+        return self::$confirm_type === 'viewkey' && !self::$view_scanner->height();
+    }
+
+    private static function valid_confirmations($value)
+    {
+        return is_scalar($value) && ctype_digit((string) $value) && $value <= 60;
+    }
+
+    public static function validate_settings($settings, $previous)
+    {
+        global $wpdb;
+        if ($settings === $previous) {
+            return $previous;
+        }
+        $method = $settings['confirm_type'] ?? '';
+        if (!in_array($method, array('viewkey', 'monero-wallet-rpc'), true)) {
+            self::$_errors[] = __('Choose a payment confirmation method.', 'monero_gateway');
+            return $previous;
+        }
+        if (($settings['viewkey'] ?? '') === '') {
+            $settings['viewkey'] = $previous['viewkey'] ?? '';
+        }
+        $confirmations = $settings['confirms'] ?? '';
+        $lifetime = $settings['valid_time'] ?? '';
+        if (!self::valid_confirmations($confirmations)
+            || !is_scalar($lifetime) || !ctype_digit((string) $lifetime) || $lifetime < 600 || $lifetime >= 604800) {
+            self::$_errors[] = __('Use 0 to 60 confirmations and an order lifetime between 600 and 604799 seconds.', 'monero_gateway');
+            return $previous;
+        }
+
+        $switching = $method !== ($previous['confirm_type'] ?? $method);
+        $changing_wallet = $method === 'viewkey' && !empty($previous['monero_address'])
+            && $previous['monero_address'] !== ($settings['monero_address'] ?? '');
+        if (($switching || $changing_wallet)
+            && $wpdb->get_var("SELECT 1 FROM {$wpdb->prefix}monero_gateway_quotes WHERE pending=1 AND LENGTH(payment_id)=95 LIMIT 1")) {
+            self::$_errors[] = __('Finish or cancel pending Monero invoices before changing wallets or confirmation methods.', 'monero_gateway');
+            return $previous;
+        }
+        $new_key = $settings['viewkey'] !== ($previous['viewkey'] ?? '');
+        if ($method === 'viewkey' && ($new_key || ($settings['enabled'] ?? 'no') === 'yes')) {
             require_once __DIR__.'/class-monero-view-key.php';
             $scanner = new Monero_View_Key(
-                $data[$this->get_field_key('node_url')] ?? '',
-                $data[$this->get_field_key('monero_address')] ?? '',
-                $data[$this->get_field_key('viewkey')] ?? ''
+                $settings['node_url'] ?? 'http://127.0.0.1:18081',
+                $settings['monero_address'] ?? '',
+                $settings['viewkey']
             );
             if (!$scanner->height()) {
                 self::$_errors[] = __('Settings unchanged. Check your primary address, private view key and node connection.', 'monero_gateway');
-                return false;
+                return $previous;
             }
         }
-        return parent::process_admin_options();
-    }
-
-    public function validate_confirms_field($key,$confirms)
-    {
-        if($confirms >= 0 && $confirms <= 60)
-            return $confirms;
-        self::$_errors[] = 'Number of confirms must be between 0 and 60';
-    }
-
-    public function validate_valid_time_field($key,$valid_time)
-    {
-        if($valid_time >= 600 && $valid_time < 86400*7)
-            return $valid_time;
-        self::$_errors[] = 'Order valid time must be between 600 (10 minutes) and 604800 (1 week)';
+        return $settings;
     }
 
     public function admin_options()
@@ -157,7 +181,10 @@ class Monero_Gateway extends WC_Payment_Gateway
             }
         }
 
+        // Do not send the saved key back to the browser.
+        $this->settings['viewkey'] = '';
         $settings_html = $this->generate_settings_html(array(), false);
+        $this->settings['viewkey'] = self::$viewkey;
         $errors = array_merge(self::$_errors, $this->admin_php_module_check(), $this->admin_ssl_check());
         include MONERO_GATEWAY_PLUGIN_DIR . '/templates/monero-gateway/admin/settings-page.php';
     }

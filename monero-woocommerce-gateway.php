@@ -52,6 +52,15 @@ function monero_init() {
     // Include our Admin interface class
     require_once('include/admin/class-monero-admin-interface.php');
 
+    // The settings form, quick toggle and REST API all write this option.
+    add_filter('pre_update_option_woocommerce_monero_gateway_settings', array('Monero_Gateway', 'validate_settings'), 10, 2);
+    add_filter('woocommerce_rest_prepare_payment_gateway', function ($response, $gateway) {
+        if ($gateway->id === 'monero_gateway') {
+            unset($response->data['settings']['viewkey']);
+        }
+        return $response;
+    }, 10, 2);
+
     add_filter('woocommerce_payment_gateways', 'monero_gateway');
     function monero_gateway($methods) {
         $methods[] = 'Monero_Gateway';
