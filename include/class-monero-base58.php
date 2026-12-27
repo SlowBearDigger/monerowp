@@ -26,12 +26,19 @@
  * $decoded = $base58->decode('479cG5opa54beQWSyqNoWw5tna9sHUNmMTtiFqLPaUhDevpJ2YLwXAggSx5ePdeFrYF8cdbmVRSmp1Kn3t4Y9kFu7rZ7pFw');
  *
  */
-class Monero_base58
+
+namespace MoneroIntegrations\MoneroPhp;
+use Exception;
+
+if ( ! defined( 'ABSPATH' ) ) { exit; } // vendored: no direct web access
+
+class base58
 {
   static $alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
   static $encoded_block_sizes = [0, 2, 3, 5, 6, 7, 9, 10, 11];
   static $full_block_size = 8;
   static $full_encoded_block_size = 11;
+
   /**
    *
    * Convert a hexadecimal string to a binary array
@@ -43,18 +50,23 @@ class Monero_base58
    */
   private function hex_to_bin($hex)
   {
-    if (gettype($hex) != 'string') {
+    if (!is_string($hex)) {
       throw new Exception('base58->hex_to_bin(): Invalid input type (must be a string)');
     }
     if (strlen($hex) % 2 != 0) {
       throw new Exception('base58->hex_to_bin(): Invalid input length (must be even)');
     }
+    if (preg_match('/\A[0-9a-fA-F]*\z/', $hex) !== 1) {
+      throw new Exception('base58->hex_to_bin(): Invalid hexadecimal input');
+    }
+
     $res = array_fill(0, strlen($hex) / 2, 0);
     for ($i = 0; $i < strlen($hex) / 2; $i++) {
       $res[$i] = intval(substr($hex, $i * 2, $i * 2 + 2 - $i * 2), 16);
     }
     return $res;
   }
+
   /**
    *
    * Convert a binary array to a hexadecimal string
@@ -66,15 +78,17 @@ class Monero_base58
    */
   private function bin_to_hex($bin)
   {
-    if (gettype($bin) != 'array') {
+    if (!is_array($bin)) {
       throw new Exception('base58->bin_to_hex(): Invalid input type (must be an array)');
     }
+
     $res = [];
-    for ($i = 0; $i < count($bin); $i++) {
+    for ($i = 0, $iMax = count($bin); $i < $iMax; $i++) {
       $res[] = substr('0'.dechex($bin[$i]), -2);
     }
     return join($res);
   }
+
   /**
    *
    * Convert a string to a binary array
@@ -86,15 +100,17 @@ class Monero_base58
    */
   private function str_to_bin($str)
   {
-    if (gettype($str) != 'string') {
+    if (!is_string($str)) {
       throw new Exception('base58->str_to_bin(): Invalid input type (must be a string)');
     }
+
     $res = array_fill(0, strlen($str), 0);
-    for ($i = 0; $i < strlen($str); $i++) {
+    for ($i = 0, $iMax = strlen($str); $i < $iMax; $i++) {
       $res[$i] = ord($str[$i]);
     }
     return $res;
   }
+
   /**
    *
    * Convert a binary array to a string
@@ -106,15 +122,17 @@ class Monero_base58
    */
   private function bin_to_str($bin)
   {
-    if (gettype($bin) != 'array') {
+    if (!is_array($bin)) {
       throw new Exception('base58->bin_to_str(): Invalid input type (must be an array)');
     }
+
     $res = array_fill(0, count($bin), 0);
-    for ($i = 0; $i < count($bin); $i++) {
+    for ($i = 0, $iMax = count($bin); $i < $iMax; $i++) {
       $res[$i] = chr($bin[$i]);
     }
-    return preg_replace('/[[:^print:]]/', '', join($res)); // preg_replace necessary to strip errant non-ASCII characters eg. ''
+    return join($res);
   }
+
   /**
    *
    * Convert a UInt8BE (one unsigned big endian byte) array to UInt64
@@ -126,34 +144,20 @@ class Monero_base58
    */
   private function uint8_be_to_64($data)
   {
-    if (gettype($data) != 'array') {
+    if (!is_array($data)) {
       throw new Exception ('base58->uint8_be_to_64(): Invalid input type (must be an array)');
     }
-    $res = 0;
-    $i = 0;
-    switch (9 - count($data)) {
-      case 1:
-        $res = bcadd(bcmul($res, bcpow(2, 8)), $data[$i++]);
-      case 2:
-        $res = bcadd(bcmul($res, bcpow(2, 8)), $data[$i++]);
-      case 3:
-        $res = bcadd(bcmul($res, bcpow(2, 8)), $data[$i++]);
-      case 4:
-        $res = bcadd(bcmul($res, bcpow(2, 8)), $data[$i++]);
-      case 5:
-        $res = bcadd(bcmul($res, bcpow(2, 8)), $data[$i++]);
-      case 6:
-        $res = bcadd(bcmul($res, bcpow(2, 8)), $data[$i++]);
-      case 7:
-        $res = bcadd(bcmul($res, bcpow(2, 8)), $data[$i++]);
-      case 8:
-        $res = bcadd(bcmul($res, bcpow(2, 8)), $data[$i++]);
-        break;
-      default:
-        throw new Exception('base58->uint8_be_to_64: Invalid input length (1 <= count($data) <= 8)');
-      }
+
+    if (count($data) < 1 || count($data) > self::$full_block_size) {
+      throw new Exception('base58->uint8_be_to_64: Invalid input length (1 <= count($data) <= 8)');
+    }
+    $res = '0';
+    foreach ($data as $byte) {
+      $res = bcadd(bcmul($res, '256', 0), $byte, 0);
+    }
     return $res;
   }
+
   /**
    *
    * Convert a UInt64 (unsigned 64 bit integer) to a UInt8BE array
@@ -166,22 +170,24 @@ class Monero_base58
    */
   private function uint64_to_8_be($num, $size)
   {
-    if (gettype($num) != ('integer' || 'double')) {
+    if (!is_numeric($num)) {
       throw new Exception ('base58->uint64_to_8_be(): Invalid input type ($num must be a number)');
     }
-    if (gettype($size) != 'integer') {
+    if (!is_int($size)) {
       throw new Exception ('base58->uint64_to_8_be(): Invalid input type ($size must be an integer)');
     }
     if ($size < 1 || $size > 8) {
       throw new Exception ('base58->uint64_to_8_be(): Invalid size (1 <= $size <= 8)');
     }
+
     $res = array_fill(0, $size, 0);
     for ($i = $size - 1; $i >= 0; $i--) {
-      $res[$i] = bcmod($num, bcpow(2, 8));
-      $num = bcdiv($num, bcpow(2, 8));
+      $res[$i] = bcmod($num, '256', 0);
+      $num = bcdiv($num, '256', 0);
     }
     return $res;
   }
+
   /**
    *
    * Convert a hexadecimal (Base16) array to a Base58 string
@@ -195,28 +201,30 @@ class Monero_base58
    */
   private function encode_block($data, $buf, $index)
   {
-    if (gettype($data) != 'array') {
+    if (!is_array($data)) {
       throw new Exception('base58->encode_block(): Invalid input type ($data must be an array)');
     }
-    if (gettype($buf) != 'array') {
+    if (!is_array($buf)) {
       throw new Exception('base58->encode_block(): Invalid input type ($buf must be an array)');
     }
-    if (gettype($index) != ('integer' || 'double')) {
+    if (!is_int($index) && !is_float($index)) {
       throw new Exception('base58->encode_block(): Invalid input type ($index must be a number)');
     }
     if (count($data) < 1 or count($data) > self::$full_encoded_block_size) {
       throw new Exception('base58->encode_block(): Invalid input length (1 <= count($data) <= 8)');
     }
+
     $num = self::uint8_be_to_64($data);
     $i = self::$encoded_block_sizes[count($data)] - 1;
     while ($num > 0) {
-      $remainder = bcmod($num, 58);
-      $num = bcdiv($num, 58);
+      $remainder = (int) bcmod($num, '58', 0);
+      $num = bcdiv($num, '58', 0);
       $buf[$index + $i] = ord(self::$alphabet[$remainder]);
       $i--;
     }
     return $buf;
   }
+
   /**
    *
    * Encode a hexadecimal (Base16) string to Base58
@@ -228,25 +236,32 @@ class Monero_base58
    */
   public function encode($hex)
   {
-    if (gettype($hex) != 'string') {
+    if (!is_string($hex)) {
       throw new Exception ('base58->encode(): Invalid input type (must be a string)');
     }
+
     $data = self::hex_to_bin($hex);
     if (count($data) == 0) {
       return '';
     }
-    $full_block_count = floor(count($data) / self::$full_block_size);
+
+    $full_block_count = intdiv(count($data), self::$full_block_size);
     $last_block_size = count($data) % self::$full_block_size;
     $res_size = $full_block_count * self::$full_encoded_block_size + self::$encoded_block_sizes[$last_block_size];
+
     $res = array_fill(0, $res_size, ord(self::$alphabet[0]));
+
     for ($i = 0; $i < $full_block_count; $i++) {
       $res = self::encode_block(array_slice($data, $i * self::$full_block_size, ($i * self::$full_block_size + self::$full_block_size) - ($i * self::$full_block_size)), $res, $i * self::$full_encoded_block_size);
     }
+
     if ($last_block_size > 0) {
       $res = self::encode_block(array_slice($data, $full_block_count * self::$full_block_size, $full_block_count * self::$full_block_size + $last_block_size), $res, $full_block_count * self::$full_encoded_block_size);
     }
+
     return self::bin_to_str($res);
   }
+
   /**
    *
    * Convert a Base58 input to hexadecimal (Base16)
@@ -260,43 +275,48 @@ class Monero_base58
    */
   private function decode_block($data, $buf, $index)
   {
-    if (gettype($data) != 'array') {
+    if (!is_array($data)) {
       throw new Exception('base58->decode_block(): Invalid input type ($data must be an array)');
     }
-    if (gettype($buf) != 'array') {
+    if (!is_array($buf)) {
       throw new Exception('base58->decode_block(): Invalid input type ($buf must be an array)');
     }
-    if (gettype($index) != ('integer' || 'double')) {
+    if (!is_int($index) && !is_float($index)) {
       throw new Exception('base58->decode_block(): Invalid input type ($index must be a number)');
     }
+
     $res_size = self::index_of(self::$encoded_block_sizes, count($data));
     if ($res_size <= 0) {
       throw new Exception('base58->decode_block(): Invalid input length ($data must be a value from base58::$encoded_block_sizes)');
     }
+
     $res_num = 0;
     $order = 1;
     for ($i = count($data) - 1; $i >= 0; $i--) {
       $digit = strpos(self::$alphabet, chr($data[$i]));
-      if ($digit < 0) {
-        throw new Exception("base58->decode_block(): Invalid character ($digit \"{$digit}\" not found in base58::$alphabet)");
+      if ($digit === false) {
+        throw new Exception("base58->decode_block(): Invalid character ($digit \"{$digit}\" not found in base58::\$alphabet)");
       }
-      $product = bcadd(bcmul($order, $digit), $res_num);
-      if ($product > bcpow(2, 64)) {
+
+      $product = bcadd(bcmul($order, (string) $digit, 0), $res_num, 0);
+      if (bccomp($product, '18446744073709551616', 0) >= 0) {
         throw new Exception('base58->decode_block(): Integer overflow ($product exceeds the maximum 64bit integer)');
       }
+
       $res_num = $product;
-      $order = bcmul($order, 58);
+      $order = bcmul($order, '58', 0);
     }
-    if ($res_size < self::$full_block_size && bcpow(2, 8 * $res_size) <= 0) {
+    if ($res_size < self::$full_block_size && bccomp($res_num, bcpow('2', 8 * $res_size, 0), 0) >= 0) {
       throw new Exception('base58->decode_block(): Integer overflow (bcpow(2, 8 * $res_size) exceeds the maximum 64bit integer)');
     }
-  
+
     $tmp_buf = self::uint64_to_8_be($res_num, $res_size);
-    for ($i = 0; $i < count($tmp_buf); $i++) {
+    for ($i = 0, $iMax = count($tmp_buf); $i < $iMax; $i++) {
       $buf[$i + $index] = $tmp_buf[$i];
     }
     return $buf;
   }
+
   /**
    *
    * Decode a Base58 string to hexadecimal (Base16)
@@ -308,49 +328,62 @@ class Monero_base58
    */
   public function decode($enc)
   {
-    if (gettype($enc) != 'string') {
+    if (!is_string($enc)) {
       throw new Exception ('base58->decode(): Invalid input type (must be a string)');
     }
+
     $enc = self::str_to_bin($enc);
     if (count($enc) == 0) {
       return '';
     }
-    $full_block_count = floor(bcdiv(count($enc), self::$full_encoded_block_size));
-    $last_block_size = bcmod(count($enc), self::$full_encoded_block_size);
+    $full_block_count = intdiv(count($enc), self::$full_encoded_block_size);
+    $last_block_size = count($enc) % self::$full_encoded_block_size;
     $last_block_decoded_size = self::index_of(self::$encoded_block_sizes, $last_block_size);
+
     $data_size = $full_block_count * self::$full_block_size + $last_block_decoded_size;
-    if ($data_size == -1) {
-      return '';
+
+    if ($last_block_decoded_size < 0) {
+      throw new Exception('base58->decode(): Invalid encoded block length');
     }
+
     $data = array_fill(0, $data_size, 0);
-    for ($i = 0; $i <= $full_block_count; $i++) {
+    for ($i = 0; $i < $full_block_count; $i++) {
       $data = self::decode_block(array_slice($enc, $i * self::$full_encoded_block_size, ($i * self::$full_encoded_block_size + self::$full_encoded_block_size) - ($i * self::$full_encoded_block_size)), $data, $i * self::$full_block_size);
     }
+
     if ($last_block_size > 0) {
       $data = self::decode_block(array_slice($enc, $full_block_count * self::$full_encoded_block_size, $full_block_count * self::$full_encoded_block_size + $last_block_size), $data, $full_block_count * self::$full_block_size);
     }
+
     return self::bin_to_hex($data);
   }
+
   /**
    *
    * Search an array for a value
    * Source: https://stackoverflow.com/a/30994678
    *
    * @param    array   $haystack  An array to search
-   * @param    string  $needle    A string to search for
+   * @param    int     $needle    A block size to search for
    *)
    * @return   number             The index of the element found (or -1 for no match)
    *
    */
   private function index_of($haystack, $needle)
   {
-    if (gettype($haystack) != 'array') {
+    if (!is_array($haystack)) {
       throw new Exception ('base58->decode(): Invalid input type ($haystack must be an array)');
     }
     // if (gettype($needle) != 'string') {
     //   throw new Exception ('base58->decode(): Invalid input type ($needle must be a string)');
     // }
+
     foreach ($haystack as $key => $value) if ($value === $needle) return $key;
     return -1;
   }
+}
+
+// Older MoneroWP callers use the global class name.
+if (!class_exists('Monero_base58', false)) {
+    class_alias(base58::class, 'Monero_base58');
 }

@@ -5,6 +5,8 @@
 `base58.php`, `Cryptonote.php`, `ed25519.php` and `Varint.php` are copied from MoneroPHP
 commit `92a082755acc5770bc85294425373c777ff86242` with the WordPress
 direct-access guard added and trailing whitespace removed.
+The shared copies in `include/crypto/ed25519.php` and
+`include/class-monero-base58.php` also expose the original WordPress class names.
 
 MIT License
 
